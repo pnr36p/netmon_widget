@@ -35,8 +35,13 @@ struct NetmonApp {
 impl eframe::App for NetmonApp {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         platform::ensure_window_hook();
-        if let Some([px, py]) = self.initial_phys_pos.take() {
-            platform::set_window_pos_physical(px, py);
+        if let Some([px, py]) = self.initial_phys_pos {
+            if platform::set_window_pos_physical(px, py) {
+                self.initial_phys_pos = None;
+            } else {
+                // eframe keeps the window hidden until after the first paint, so retry next frame.
+                ui.ctx().request_repaint();
+            }
         }
 
         // Проверяем, изменился ли файл .toml на диске (Hot Reload)

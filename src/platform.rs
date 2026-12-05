@@ -585,10 +585,10 @@ mod win {
         }
     }
 
-    pub fn set_window_pos_physical(x: i32, y: i32) {
+    pub fn set_window_pos_physical(x: i32, y: i32) -> bool {
         let hwnd = find_main_hwnd();
         if hwnd == 0 {
-            return;
+            return false;
         }
         unsafe {
             SetWindowPos(
@@ -601,6 +601,7 @@ mod win {
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+        true
     }
 
     pub fn get_window_dpi_scale() -> f32 {
@@ -857,11 +858,16 @@ pub fn get_window_rect_physical() -> Option<eframe::egui::Rect> {
     }
 }
 
-pub fn set_window_pos_physical(x: i32, y: i32) {
+pub fn set_window_pos_physical(x: i32, y: i32) -> bool {
     #[cfg(target_os = "windows")]
-    win::set_window_pos_physical(x, y);
+    {
+        win::set_window_pos_physical(x, y)
+    }
     #[cfg(not(target_os = "windows"))]
-    let _ = (x, y);
+    {
+        let _ = (x, y);
+        false
+    }
 }
 
 pub fn get_window_dpi_scale() -> f32 {
