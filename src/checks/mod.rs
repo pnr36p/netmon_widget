@@ -43,7 +43,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
                     )
                     .await
                 }
-                "dns" => dns::resolve(&host, port, timeout).await,
+                "dns" => dns::resolve(&host, port, timeout, cfg.expect_ip.as_deref()).await,
                 "tcp" => tcp::connect(&host, port, timeout).await,
                 other => Err(format!("unknown check type: {}", other)),
             };

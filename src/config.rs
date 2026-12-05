@@ -166,6 +166,8 @@ pub struct CheckConfig {
     pub expect_status: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expect_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect_ip: Option<String>,
 }
 
 impl Default for CheckConfig {
@@ -183,6 +185,7 @@ impl Default for CheckConfig {
             warn_ms: None,
             expect_status: None,
             expect_text: None,
+            expect_ip: None,
         }
     }
 }

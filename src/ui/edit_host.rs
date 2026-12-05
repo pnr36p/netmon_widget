@@ -505,6 +505,7 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         warn_ms,
         expect_status,
         expect_text,
+        ..Default::default()
     })
 }
 
