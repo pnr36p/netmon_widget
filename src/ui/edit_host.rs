@@ -54,7 +54,12 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
     }
 
     let mut keep_open = true;
-    let section_names: Vec<String> = state.config.sections.iter().map(|sec| sec.name.clone()).collect();
+    let section_names: Vec<String> = state
+        .config
+        .sections
+        .iter()
+        .map(|sec| sec.name.clone())
+        .collect();
     let is_dark = state.config.theme.resolve_is_dark();
 
     ctx.show_viewport_immediate(
@@ -97,7 +102,11 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 .selected_text(&section_names[edit.target_section_idx])
                                 .show_ui(ui, |ui| {
                                     for (idx, sec_name) in section_names.iter().enumerate() {
-                                        ui.selectable_value(&mut edit.target_section_idx, idx, sec_name);
+                                        ui.selectable_value(
+                                            &mut edit.target_section_idx,
+                                            idx,
+                                            sec_name,
+                                        );
                                     }
                                 });
                         } else {
@@ -209,7 +218,9 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             match build_updated_config(&edit, lang) {
                                 Ok(new_chk) => {
                                     apply_edit(state, &edit, new_chk);
-                                    if state.config.custom_height.is_none() && !state.minimized_to_tray {
+                                    if state.config.custom_height.is_none()
+                                        && !state.minimized_to_tray
+                                    {
                                         ui.ctx().send_viewport_cmd_to(
                                             egui::ViewportId::ROOT,
                                             ViewportCommand::InnerSize(
@@ -232,9 +243,9 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                         if state.config.custom_height.is_none() && !state.minimized_to_tray {
                             ui.ctx().send_viewport_cmd_to(
                                 egui::ViewportId::ROOT,
-                                ViewportCommand::InnerSize(
-                                    crate::ui::widget::desired_widget_size(state),
-                                ),
+                                ViewportCommand::InnerSize(crate::ui::widget::desired_widget_size(
+                                    state,
+                                )),
                             );
                         }
                         keep_open = false;
@@ -386,7 +397,11 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         let p = port_trim
             .parse::<u16>()
             .map_err(|_| s.err_invalid_port.to_string())?;
-        if p == 0 { None } else { Some(p) }
+        if p == 0 {
+            None
+        } else {
+            Some(p)
+        }
     };
 
     let timeout_trim = edit.timeout_str.trim();
@@ -406,7 +421,11 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         let v = int_trim
             .parse::<u64>()
             .map_err(|_| s.err_invalid_interval.to_string())?;
-        if v == 0 { None } else { Some(v) }
+        if v == 0 {
+            None
+        } else {
+            Some(v)
+        }
     };
 
     let thr_trim = edit.fail_threshold_str.trim();
@@ -539,14 +558,14 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, new_chk: CheckConfig) 
         state.config.sections[edit.section_idx]
             .checks
             .remove(edit.check_idx);
-        state.config.sections[dest_idx]
-            .checks
-            .push(new_chk.clone());
+        state.config.sections[dest_idx].checks.push(new_chk.clone());
 
         let moved_state = if edit.section_idx < state.sections.len()
             && edit.check_idx < state.sections[edit.section_idx].checks.len()
         {
-            let mut st = state.sections[edit.section_idx].checks.remove(edit.check_idx);
+            let mut st = state.sections[edit.section_idx]
+                .checks
+                .remove(edit.check_idx);
             st.config = new_chk;
             if target_changed {
                 st.result = None;

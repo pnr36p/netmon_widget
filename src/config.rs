@@ -522,7 +522,10 @@ pub fn import_network_csv(path: &std::path::Path) -> Result<Vec<SectionConfig>, 
 }
 
 /// Экспортирует секции и хосты в формат Network.csv.
-pub fn export_network_csv(path: &std::path::Path, sections: &[SectionConfig]) -> Result<(), String> {
+pub fn export_network_csv(
+    path: &std::path::Path,
+    sections: &[SectionConfig],
+) -> Result<(), String> {
     let mut out = String::new();
     for (idx, sec) in sections.iter().enumerate() {
         if idx > 0 {

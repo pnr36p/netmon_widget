@@ -530,23 +530,11 @@ mod win {
                         };
 
                         let (_, th) = measure_line(hdc, font_title, &c.title_line, text_w);
-                        draw_line(
-                            hdc,
-                            font_title,
-                            title_c,
-                            &c.title_line,
-                            line_rect(y, th),
-                        );
+                        draw_line(hdc, font_title, title_c, &c.title_line, line_rect(y, th));
                         y += th + gap;
 
                         let (_, tgh) = measure_line(hdc, font_body, &c.target_line, text_w);
-                        draw_line(
-                            hdc,
-                            font_body,
-                            target_c,
-                            &c.target_line,
-                            line_rect(y, tgh),
-                        );
+                        draw_line(hdc, font_body, target_c, &c.target_line, line_rect(y, tgh));
                         y += tgh + gap;
 
                         let (_, sh) = measure_line(hdc, font_body, &c.status_line, text_w);
@@ -562,32 +550,24 @@ mod win {
 
                         if let Some(err) = &c.error_line {
                             let (_, eh) = measure_line(hdc, font_small, err, text_w);
-                            let err_color = if c.optional_tag { err_opt_c } else { err_crit_c };
+                            let err_color = if c.optional_tag {
+                                err_opt_c
+                            } else {
+                                err_crit_c
+                            };
                             draw_line(hdc, font_small, err_color, err, line_rect(y, eh));
                             y += eh + gap;
                         }
 
                         if let Some(stats) = &c.stats_line {
                             let (_, fh) = measure_line(hdc, font_small, stats, text_w);
-                            draw_line(
-                                hdc,
-                                font_small,
-                                stats_c,
-                                stats,
-                                line_rect(y, fh),
-                            );
+                            draw_line(hdc, font_small, stats_c, stats, line_rect(y, fh));
                             y += fh + gap;
                         }
 
                         if let Some(up) = &c.uptime_line {
                             let (_, uh) = measure_line(hdc, font_small, up, text_w);
-                            draw_line(
-                                hdc,
-                                font_small,
-                                up_c,
-                                up,
-                                line_rect(y, uh),
-                            );
+                            draw_line(hdc, font_small, up_c, up, line_rect(y, uh));
                         }
 
                         DeleteObject(font_title as HGDIOBJ);

@@ -91,7 +91,9 @@ fn query_monitor_scale(hmon: HMONITOR) -> f32 {
         if proc.is_null() {
             return None;
         }
-        Some(std::mem::transmute::<*const c_void, GetDpiForMonitorFn>(proc))
+        Some(std::mem::transmute::<*const c_void, GetDpiForMonitorFn>(
+            proc,
+        ))
     });
 
     if let Some(func) = func_opt {
@@ -165,7 +167,10 @@ pub fn primary_or_first(monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
         .or_else(|| monitors.first())
 }
 
-pub fn best_monitor_for_rect<'a>(monitors: &'a [MonitorInfo], rect: &Rect) -> Option<&'a MonitorInfo> {
+pub fn best_monitor_for_rect<'a>(
+    monitors: &'a [MonitorInfo],
+    rect: &Rect,
+) -> Option<&'a MonitorInfo> {
     monitors
         .iter()
         .max_by(|a, b| {
@@ -254,7 +259,10 @@ pub fn place_child_in_work_area(
     let max_y = (work.bottom() - child_size.y - 36.0).max(work.top());
 
     if let Some([sx, sy]) = saved_pos {
-        return Some(Pos2::new(sx.clamp(work.left(), max_x), sy.clamp(work.top(), max_y)));
+        return Some(Pos2::new(
+            sx.clamp(work.left(), max_x),
+            sy.clamp(work.top(), max_y),
+        ));
     }
 
     let Some(main_r) = main_rect else {
@@ -290,8 +298,16 @@ pub fn place_child_near_main(
         monitors.iter().max_by(|a, b| {
             let la = a.logical_work_rect().intersect(*r);
             let lb = b.logical_work_rect().intersect(*r);
-            let aa = if la.is_positive() { la.width() * la.height() } else { 0.0 };
-            let ab = if lb.is_positive() { lb.width() * lb.height() } else { 0.0 };
+            let aa = if la.is_positive() {
+                la.width() * la.height()
+            } else {
+                0.0
+            };
+            let ab = if lb.is_positive() {
+                lb.width() * lb.height()
+            } else {
+                0.0
+            };
             aa.partial_cmp(&ab).unwrap_or(std::cmp::Ordering::Equal)
         })
     };

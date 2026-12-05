@@ -122,7 +122,10 @@ mod tests {
         let pkt = build_dns_a_query(0x1234, "google.com");
         assert_eq!(&pkt[0..4], &[0x12, 0x34, 0x01, 0x00]); // ID + RD
         assert_eq!(&pkt[4..6], &[0x00, 0x01]); // QDCOUNT=1
-        // Labels: 6 "google" 3 "com" 0 + QTYPE A(1) + QCLASS IN(1)
-        assert_eq!(&pkt[12..], &[6, b'g', b'o', b'o', b'g', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1]);
+                                               // Labels: 6 "google" 3 "com" 0 + QTYPE A(1) + QCLASS IN(1)
+        assert_eq!(
+            &pkt[12..],
+            &[6, b'g', b'o', b'o', b'g', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1]
+        );
     }
 }

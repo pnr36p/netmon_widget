@@ -45,7 +45,10 @@ extern "system" {
 
 fn clean_host(host: &str) -> &str {
     let mut h = host.trim();
-    if let Some(rest) = h.strip_prefix("https://").or_else(|| h.strip_prefix("http://")) {
+    if let Some(rest) = h
+        .strip_prefix("https://")
+        .or_else(|| h.strip_prefix("http://"))
+    {
         h = rest;
     }
     if let Some((before_slash, _)) = h.split_once('/') {
@@ -108,7 +111,8 @@ fn ping_windows(ip: Ipv4Addr, timeout_ms: u32) -> Result<u64, String> {
         }
 
         let request_data: [u8; 32] = [0xAB; 32];
-        let mut reply_buf = vec![0u8; std::mem::size_of::<IcmpEchoReply>() + request_data.len() + 8];
+        let mut reply_buf =
+            vec![0u8; std::mem::size_of::<IcmpEchoReply>() + request_data.len() + 8];
 
         let start = Instant::now();
         let ret = IcmpSendEcho(

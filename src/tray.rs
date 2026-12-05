@@ -268,12 +268,7 @@ fn sample_icon_pixel(u: f32, v: f32, status: OverallStatus) -> [f32; 4] {
         if sd_bar < 0.015 {
             let a = ((-sd_bar) / 0.02 + 0.5).clamp(0.0, 1.0);
             let top_glow = (1.0 - (v - (cy - hh)) / (2.0 * hh).max(0.01)).clamp(0.0, 1.0);
-            let bar_col = [
-                0.35 + top_glow * 0.28,
-                0.73 + top_glow * 0.18,
-                1.0,
-                a,
-            ];
+            let bar_col = [0.35 + top_glow * 0.28, 0.73 + top_glow * 0.18, 1.0, a];
             col = blend(col, bar_col);
         }
     }
@@ -293,9 +288,19 @@ fn sample_icon_pixel(u: f32, v: f32, status: OverallStatus) -> [f32; 4] {
         let dot_a = ((0.195 - dist_badge) / 0.02).clamp(0.0, 1.0);
         let grad = ((by - v + 0.18) / 0.36).clamp(0.0, 1.0);
         let base_col = match status {
-            OverallStatus::Ok => [0.18 + grad * 0.15, 0.80 + grad * 0.16, 0.22 + grad * 0.15, dot_a],
+            OverallStatus::Ok => [
+                0.18 + grad * 0.15,
+                0.80 + grad * 0.16,
+                0.22 + grad * 0.15,
+                dot_a,
+            ],
             OverallStatus::Pending => [0.95, 0.68 + grad * 0.22, 0.05 + grad * 0.15, dot_a],
-            OverallStatus::Error => [0.95 + grad * 0.05, 0.14 + grad * 0.15, 0.14 + grad * 0.12, dot_a],
+            OverallStatus::Error => [
+                0.95 + grad * 0.05,
+                0.14 + grad * 0.15,
+                0.14 + grad * 0.12,
+                dot_a,
+            ],
         };
         col = blend(col, base_col);
 
@@ -306,16 +311,18 @@ fn sample_icon_pixel(u: f32, v: f32, status: OverallStatus) -> [f32; 4] {
                 let d2 = dist_segment(u, v, bx - 0.02, by + 0.07, bx + 0.09, by - 0.065);
                 d1.min(d2)
             }
-            OverallStatus::Pending => {
-                ((u - bx) * (u - bx) + (v - by) * (v - by)).sqrt() - 0.025
-            }
+            OverallStatus::Pending => ((u - bx) * (u - bx) + (v - by) * (v - by)).sqrt() - 0.025,
             OverallStatus::Error => {
                 let d1 = dist_segment(u, v, bx - 0.07, by - 0.07, bx + 0.07, by + 0.07);
                 let d2 = dist_segment(u, v, bx + 0.07, by - 0.07, bx - 0.07, by + 0.07);
                 d1.min(d2)
             }
         };
-        let stroke_r = if status == OverallStatus::Pending { 0.03 } else { 0.032 };
+        let stroke_r = if status == OverallStatus::Pending {
+            0.03
+        } else {
+            0.032
+        };
         if sym_d < stroke_r + 0.015 {
             let sym_a = ((stroke_r - sym_d) / 0.02 + 0.5).clamp(0.0, 1.0);
             col = blend(col, [1.0, 1.0, 1.0, sym_a]);
@@ -614,41 +621,46 @@ unsafe fn run_tray(
     write_wide_buf(&mut nid.sz_tip, crate::i18n::tr(init_lang).tray_starting);
     Shell_NotifyIconW(NIM_ADD, &mut nid);
 
-    let mut apply_tray = |summary: &StatusSummary, lang: crate::i18n::Language, update_icon: bool| {
-        if update_icon {
-            let rgba = render_app_icon_rgba(summary.overall, 32);
-            let hicon = create_hicon_from_rgba(&rgba, 32);
-            if hicon.is_null() {
-                eprintln!("tray: CreateIconIndirect failed, error={}", GetLastError());
-                return;
+    let mut apply_tray =
+        |summary: &StatusSummary, lang: crate::i18n::Language, update_icon: bool| {
+            if update_icon {
+                let rgba = render_app_icon_rgba(summary.overall, 32);
+                let hicon = create_hicon_from_rgba(&rgba, 32);
+                if hicon.is_null() {
+                    eprintln!("tray: CreateIconIndirect failed, error={}", GetLastError());
+                    return;
+                }
+                if !current_icon.is_null() {
+                    let _ = DestroyIcon(current_icon);
+                }
+                current_icon = hicon;
             }
-            if !current_icon.is_null() {
-                let _ = DestroyIcon(current_icon);
-            }
-            current_icon = hicon;
-        }
 
-        let tip_text = format_tray_tooltip(summary, lang);
-        let mut mod_nid = NOTIFYICONDATAW {
-            cb_size: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-            h_wnd: hwnd,
-            u_id: 1,
-            u_flags: if update_icon { NIF_ICON | NIF_TIP } else { NIF_TIP },
-            u_callback_message: WM_APP + 1,
-            h_icon: current_icon,
-            sz_tip: [0u16; 128],
-            dw_state: 0,
-            dw_state_mask: 0,
-            sz_info: [0u16; 256],
-            u_timeout_or_version: 0,
-            sz_info_title: [0u16; 64],
-            dw_flags: 0,
-            guid_item: [0u8; 16],
-            h_balloon_icon: std::ptr::null_mut(),
+            let tip_text = format_tray_tooltip(summary, lang);
+            let mut mod_nid = NOTIFYICONDATAW {
+                cb_size: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+                h_wnd: hwnd,
+                u_id: 1,
+                u_flags: if update_icon {
+                    NIF_ICON | NIF_TIP
+                } else {
+                    NIF_TIP
+                },
+                u_callback_message: WM_APP + 1,
+                h_icon: current_icon,
+                sz_tip: [0u16; 128],
+                dw_state: 0,
+                dw_state_mask: 0,
+                sz_info: [0u16; 256],
+                u_timeout_or_version: 0,
+                sz_info_title: [0u16; 64],
+                dw_flags: 0,
+                guid_item: [0u8; 16],
+                h_balloon_icon: std::ptr::null_mut(),
+            };
+            write_wide_buf(&mut mod_nid.sz_tip, &tip_text);
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &mut mod_nid);
         };
-        write_wide_buf(&mut mod_nid.sz_tip, &tip_text);
-        let _ = Shell_NotifyIconW(NIM_MODIFY, &mut mod_nid);
-    };
 
     SetTimer(hwnd, 1, 400, std::ptr::null_mut());
 

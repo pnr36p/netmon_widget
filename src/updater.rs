@@ -248,7 +248,11 @@ async fn run_check_and_download(
         );
     };
 
-    send_event(evt_tx, egui_ctx, UpdateEvent::Status(UpdateStatus::Checking));
+    send_event(
+        evt_tx,
+        egui_ctx,
+        UpdateEvent::Status(UpdateStatus::Checking),
+    );
 
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
@@ -289,7 +293,11 @@ async fn run_check_and_download(
     );
 
     if !is_newer_version(&release.tag_name, CURRENT_VERSION) {
-        send_event(evt_tx, egui_ctx, UpdateEvent::Status(UpdateStatus::UpToDate));
+        send_event(
+            evt_tx,
+            egui_ctx,
+            UpdateEvent::Status(UpdateStatus::UpToDate),
+        );
         return;
     }
 

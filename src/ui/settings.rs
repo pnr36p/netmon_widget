@@ -177,12 +177,8 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             state.save_settings_to_disk();
                             state.show_settings = false;
                         }
-                        if accent_button(
-                            ui,
-                            s.btn_save,
-                            Color32::from_rgb(0x2B, 0x6C, 0xDF),
-                        )
-                        .clicked()
+                        if accent_button(ui, s.btn_save, Color32::from_rgb(0x2B, 0x6C, 0xDF))
+                            .clicked()
                         {
                             state.save_settings_to_disk();
                             state.show_settings = false;
@@ -397,7 +393,10 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 }
 
                                 let mut show_lat = state.config.show_latency_in_list;
-                                if ui.checkbox(&mut show_lat, s.settings_show_latency).changed() {
+                                if ui
+                                    .checkbox(&mut show_lat, s.settings_show_latency)
+                                    .changed()
+                                {
                                     state.config.show_latency_in_list = show_lat;
                                     state.save_settings_to_disk();
                                 }
@@ -445,7 +444,10 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         }
                                         UpdateStatus::Downloading(ver) => {
                                             ui.spinner();
-                                            ui.label(format!("{} (v{})", s.update_downloading, ver));
+                                            ui.label(format!(
+                                                "{} (v{})",
+                                                s.update_downloading, ver
+                                            ));
                                         }
                                         UpdateStatus::UpToDate => {
                                             ui.colored_label(
@@ -484,7 +486,10 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         }
                                     }
                                     UpdateStatus::Checking | UpdateStatus::Downloading(_) => {
-                                        ui.add_enabled(false, egui::Button::new(s.update_check_now));
+                                        ui.add_enabled(
+                                            false,
+                                            egui::Button::new(s.update_check_now),
+                                        );
                                     }
                                     UpdateStatus::ReadyToRestart(_) => {
                                         if accent_button(
@@ -514,10 +519,11 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             let max_h = max_dialog_height_for(main_rect);
                             let target_h = (cur.height() + overflow + 4.0).min(max_h);
                             if target_h > cur.height() + 2.0 {
-                                ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(
-                                    cur.width(),
-                                    target_h,
-                                )));
+                                ui.ctx()
+                                    .send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(
+                                        cur.width(),
+                                        target_h,
+                                    )));
                             }
                         }
                     }

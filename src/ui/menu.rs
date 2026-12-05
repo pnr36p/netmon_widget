@@ -140,7 +140,12 @@ pub mod native {
             lp_param: *mut c_void,
         ) -> HWND;
         fn CreatePopupMenu() -> HMENU;
-        fn AppendMenuW(hmenu: HMENU, uflags: UINT, uidnewitem: UINT_PTR, lpnewitem: LPCWSTR) -> BOOL;
+        fn AppendMenuW(
+            hmenu: HMENU,
+            uflags: UINT,
+            uidnewitem: UINT_PTR,
+            lpnewitem: LPCWSTR,
+        ) -> BOOL;
         fn SetMenuInfo(hmenu: HMENU, lpmi: *const MENUINFO) -> BOOL;
         fn TrackPopupMenu(
             hmenu: HMENU,
@@ -606,10 +611,7 @@ pub mod native {
         }
     }
 
-    pub fn show_popup(
-        opts: PopupMenuState,
-        target: MenuTarget<'_>,
-    ) -> Option<NativeMenuAction> {
+    pub fn show_popup(opts: PopupMenuState, target: MenuTarget<'_>) -> Option<NativeMenuAction> {
         let lang = opts.lang;
         let is_dark = opts.is_dark;
         let always_on_top = opts.always_on_top;
@@ -656,21 +658,71 @@ pub mod native {
                     let del_lbl = s.menu_delete_host.replace("{}", name);
                     let ren_grp = s.menu_rename_group.replace("{}", sec_name);
                     let del_grp = s.menu_delete_group.replace("{}", sec_name);
-                    mb.add_item(hmenu, &edit_lbl, false, NativeMenuAction::EditCheck(sec_idx, chk_idx));
-                    mb.add_item(hmenu, &clone_lbl, false, NativeMenuAction::CloneCheck(sec_idx, chk_idx));
-                    mb.add_item(hmenu, s.menu_copy_host, false, NativeMenuAction::CopyHost(sec_idx, chk_idx));
+                    mb.add_item(
+                        hmenu,
+                        &edit_lbl,
+                        false,
+                        NativeMenuAction::EditCheck(sec_idx, chk_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        &clone_lbl,
+                        false,
+                        NativeMenuAction::CloneCheck(sec_idx, chk_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        s.menu_copy_host,
+                        false,
+                        NativeMenuAction::CopyHost(sec_idx, chk_idx),
+                    );
                     if is_http {
-                        mb.add_item(hmenu, s.menu_open_browser, false, NativeMenuAction::OpenInBrowser(sec_idx, chk_idx));
+                        mb.add_item(
+                            hmenu,
+                            s.menu_open_browser,
+                            false,
+                            NativeMenuAction::OpenInBrowser(sec_idx, chk_idx),
+                        );
                     }
-                    mb.add_item(hmenu, s.menu_diag_ping, false, NativeMenuAction::DiagPing(sec_idx, chk_idx));
-                    mb.add_item(hmenu, s.menu_diag_tracert, false, NativeMenuAction::DiagTracert(sec_idx, chk_idx));
+                    mb.add_item(
+                        hmenu,
+                        s.menu_diag_ping,
+                        false,
+                        NativeMenuAction::DiagPing(sec_idx, chk_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        s.menu_diag_tracert,
+                        false,
+                        NativeMenuAction::DiagTracert(sec_idx, chk_idx),
+                    );
                     mb.add_sep(hmenu);
-                    mb.add_item(hmenu, s.menu_add_host, false, NativeMenuAction::AddCheck(sec_idx));
-                    mb.add_item(hmenu, &del_lbl, false, NativeMenuAction::DeleteCheck(sec_idx, chk_idx));
+                    mb.add_item(
+                        hmenu,
+                        s.menu_add_host,
+                        false,
+                        NativeMenuAction::AddCheck(sec_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        &del_lbl,
+                        false,
+                        NativeMenuAction::DeleteCheck(sec_idx, chk_idx),
+                    );
                     mb.add_sep(hmenu);
                     mb.add_item(hmenu, s.menu_add_group, false, NativeMenuAction::AddGroup);
-                    mb.add_item(hmenu, &ren_grp, false, NativeMenuAction::RenameGroup(sec_idx));
-                    mb.add_item(hmenu, &del_grp, false, NativeMenuAction::DeleteGroup(sec_idx));
+                    mb.add_item(
+                        hmenu,
+                        &ren_grp,
+                        false,
+                        NativeMenuAction::RenameGroup(sec_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        &del_grp,
+                        false,
+                        NativeMenuAction::DeleteGroup(sec_idx),
+                    );
                     mb.add_sep(hmenu);
                 }
                 MenuTarget::Section { sec_idx, name } => {
@@ -679,8 +731,18 @@ pub mod native {
                     let del_grp = s.menu_delete_group.replace("{}", name);
                     mb.add_item(hmenu, &add_in, false, NativeMenuAction::AddCheck(sec_idx));
                     mb.add_item(hmenu, s.menu_add_group, false, NativeMenuAction::AddGroup);
-                    mb.add_item(hmenu, &ren_grp, false, NativeMenuAction::RenameGroup(sec_idx));
-                    mb.add_item(hmenu, &del_grp, false, NativeMenuAction::DeleteGroup(sec_idx));
+                    mb.add_item(
+                        hmenu,
+                        &ren_grp,
+                        false,
+                        NativeMenuAction::RenameGroup(sec_idx),
+                    );
+                    mb.add_item(
+                        hmenu,
+                        &del_grp,
+                        false,
+                        NativeMenuAction::DeleteGroup(sec_idx),
+                    );
                     mb.add_sep(hmenu);
                 }
                 MenuTarget::EmptyArea => {
@@ -718,11 +780,26 @@ pub mod native {
             let sub_mute = CreatePopupMenu();
             if !sub_mute.is_null() {
                 if opts.muted {
-                    mb.add_item(sub_mute, s.menu_unmute, false, NativeMenuAction::MuteForMinutes(0));
+                    mb.add_item(
+                        sub_mute,
+                        s.menu_unmute,
+                        false,
+                        NativeMenuAction::MuteForMinutes(0),
+                    );
                     mb.add_sep(sub_mute);
                 }
-                mb.add_item(sub_mute, s.menu_mute_15m, false, NativeMenuAction::MuteForMinutes(15));
-                mb.add_item(sub_mute, s.menu_mute_1h, false, NativeMenuAction::MuteForMinutes(60));
+                mb.add_item(
+                    sub_mute,
+                    s.menu_mute_15m,
+                    false,
+                    NativeMenuAction::MuteForMinutes(15),
+                );
+                mb.add_item(
+                    sub_mute,
+                    s.menu_mute_1h,
+                    false,
+                    NativeMenuAction::MuteForMinutes(60),
+                );
                 mb.add_item(
                     sub_mute,
                     s.menu_mute_forever,
@@ -749,7 +826,10 @@ pub mod native {
                         NativeMenuAction::SetInterval(sec),
                     );
                 }
-                let sub_label = format!("{} ({} {})", s.menu_interval, interval_sec, s.settings_sec_unit);
+                let sub_label = format!(
+                    "{} ({} {})",
+                    s.menu_interval, interval_sec, s.settings_sec_unit
+                );
                 mb.add_popup(hmenu, sub_interval, sub_label);
             }
 
@@ -769,7 +849,12 @@ pub mod native {
             mb.add_sep(hmenu);
             mb.add_item(hmenu, s.menu_import_csv, false, NativeMenuAction::ImportCsv);
             mb.add_item(hmenu, s.menu_export_csv, false, NativeMenuAction::ExportCsv);
-            mb.add_item(hmenu, s.menu_edit_config, false, NativeMenuAction::EditConfig);
+            mb.add_item(
+                hmenu,
+                s.menu_edit_config,
+                false,
+                NativeMenuAction::EditConfig,
+            );
             mb.add_sep(hmenu);
             if update_ready {
                 mb.add_item(

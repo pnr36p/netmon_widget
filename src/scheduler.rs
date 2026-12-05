@@ -67,8 +67,8 @@ pub fn spawn_scheduler(
                     }
                 }
 
-                let target_instant =
-                    next_due.unwrap_or_else(|| now + Duration::from_secs(current_cfg.interval_sec.max(1)));
+                let target_instant = next_due
+                    .unwrap_or_else(|| now + Duration::from_secs(current_cfg.interval_sec.max(1)));
 
                 if target_instant > now {
                     tokio::select! {
@@ -112,9 +112,8 @@ pub fn spawn_scheduler(
                 for (ci, check) in section.checks.iter().enumerate() {
                     let key_str = check_history_key(check);
                     let key = (si, ci, key_str.clone());
-                    let eff = Duration::from_secs(
-                        check.effective_interval_sec(active_cfg.interval_sec),
-                    );
+                    let eff =
+                        Duration::from_secs(check.effective_interval_sec(active_cfg.interval_sec));
                     let is_due = run_all
                         || match last_run.get(&key) {
                             Some(&prev) => check_now + Duration::from_millis(50) >= prev + eff,

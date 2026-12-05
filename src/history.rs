@@ -46,7 +46,12 @@ pub struct UptimeHistory {
 }
 
 pub fn check_history_key(cfg: &CheckConfig) -> String {
-    format!("{}|{}|{}", cfg.base_kind(), cfg.host.trim(), cfg.effective_port())
+    format!(
+        "{}|{}|{}",
+        cfg.base_kind(),
+        cfg.host.trim(),
+        cfg.effective_port()
+    )
 }
 
 pub fn history_path() -> PathBuf {
@@ -85,9 +90,11 @@ impl UptimeHistory {
                 else {
                     continue;
                 };
-                if let (Ok(ts), Ok(ok), Ok(total)) =
-                    (ts_s.parse::<i64>(), ok_s.parse::<u32>(), tot_s.parse::<u32>())
-                {
+                if let (Ok(ts), Ok(ok), Ok(total)) = (
+                    ts_s.parse::<i64>(),
+                    ok_s.parse::<u32>(),
+                    tot_s.parse::<u32>(),
+                ) {
                     if ts >= cutoff && total > 0 {
                         buckets.push(UptimeBucket {
                             bucket_ts: ts,

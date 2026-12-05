@@ -1,7 +1,5 @@
 use crate::state::{AppState, CheckState, DragPayload, EditGroupState, EditHostState};
-use eframe::egui::{
-    self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2,
-};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
 struct Palette {
     bg: Color32,
@@ -59,7 +57,11 @@ pub fn desired_widget_size(state: &AppState) -> Vec2 {
             .sections
             .iter()
             .map(|sec| {
-                let rows = if sec.collapsed { 0.0 } else { sec.checks.len() as f32 };
+                let rows = if sec.collapsed {
+                    0.0
+                } else {
+                    sec.checks.len() as f32
+                };
                 sz.header_height() + rows * sz.row_height()
             })
             .sum::<f32>()
@@ -77,7 +79,10 @@ pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
         crate::ui::tooltip::hide();
         crate::platform::set_skip_taskbar(true);
         state.main_outer_rect = None;
-        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::MousePassthrough(true));
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::MousePassthrough(true),
+        );
         ctx.send_viewport_cmd_to(
             egui::ViewportId::ROOT,
             egui::ViewportCommand::InnerSize(Vec2::new(1.0, 1.0)),
@@ -112,7 +117,10 @@ pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
             } else if let Some(fb) = crate::monitor::primary_or_first(&monitors) {
                 let phys_size = target_size * fb.scale;
                 let rel = state.config.rel_pos.unwrap_or([1.0, 0.05]);
-                (crate::monitor::pos_from_rel(rel, phys_size, &fb.work_rect), fb.scale)
+                (
+                    crate::monitor::pos_from_rel(rel, phys_size, &fb.work_rect),
+                    fb.scale,
+                )
             } else {
                 (Pos2::new(saved_pos[0], saved_pos[1]), 1.0)
             }
@@ -140,7 +148,10 @@ pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
             (Pos2::new(100.0, 100.0), 1.0)
         };
 
-        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::MousePassthrough(false));
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::MousePassthrough(false),
+        );
         ctx.send_viewport_cmd_to(
             egui::ViewportId::ROOT,
             egui::ViewportCommand::InnerSize(target_size),
@@ -334,9 +345,8 @@ pub fn handle_menu_action(
                 state.notifications_muted_until = None;
             } else {
                 state.notifications_muted = false;
-                state.notifications_muted_until = Some(
-                    std::time::Instant::now() + std::time::Duration::from_secs(mins * 60),
-                );
+                state.notifications_muted_until =
+                    Some(std::time::Instant::now() + std::time::Duration::from_secs(mins * 60));
             }
         }
         NativeMenuAction::Settings => {
@@ -382,11 +392,13 @@ pub fn handle_menu_action(
                 }
                 Err(e) => {
                     let s = crate::i18n::tr(state.config.language);
-                    state.pending_notifications.push_back(crate::state::TrayNotification {
-                        title: s.notify_csv_err_title.to_string(),
-                        body: e,
-                        level: crate::state::TrayNotifyLevel::Warning,
-                    });
+                    state
+                        .pending_notifications
+                        .push_back(crate::state::TrayNotification {
+                            title: s.notify_csv_err_title.to_string(),
+                            body: e,
+                            level: crate::state::TrayNotifyLevel::Warning,
+                        });
                 }
             }
         }
@@ -395,18 +407,22 @@ pub fn handle_menu_action(
             let s = crate::i18n::tr(state.config.language);
             match crate::config::export_network_csv(&path, &state.config.sections) {
                 Ok(()) => {
-                    state.pending_notifications.push_back(crate::state::TrayNotification {
-                        title: s.notify_csv_exported_title.to_string(),
-                        body: s.notify_csv_exported_body.to_string(),
-                        level: crate::state::TrayNotifyLevel::Info,
-                    });
+                    state
+                        .pending_notifications
+                        .push_back(crate::state::TrayNotification {
+                            title: s.notify_csv_exported_title.to_string(),
+                            body: s.notify_csv_exported_body.to_string(),
+                            level: crate::state::TrayNotifyLevel::Info,
+                        });
                 }
                 Err(e) => {
-                    state.pending_notifications.push_back(crate::state::TrayNotification {
-                        title: s.notify_csv_err_title.to_string(),
-                        body: e,
-                        level: crate::state::TrayNotifyLevel::Warning,
-                    });
+                    state
+                        .pending_notifications
+                        .push_back(crate::state::TrayNotification {
+                            title: s.notify_csv_err_title.to_string(),
+                            body: e,
+                            level: crate::state::TrayNotifyLevel::Warning,
+                        });
                 }
             }
         }
@@ -469,13 +485,17 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
 
     // Периодическая проверка мониторов (раз в секунду)
     let now = std::time::Instant::now();
-    if state.active_resize.is_none() && now.duration_since(state.last_monitor_check).as_millis() >= 1000 {
+    if state.active_resize.is_none()
+        && now.duration_since(state.last_monitor_check).as_millis() >= 1000
+    {
         state.last_monitor_check = now;
         let monitors = crate::monitor::get_all_monitors();
 
         if state.config.fallback_active {
             // Окно на запасном экране: проверяем, не вернулся ли исходный экран
-            if let (Some(saved_id), Some(saved_pos)) = (&state.config.monitor_id, state.config.window_pos) {
+            if let (Some(saved_id), Some(saved_pos)) =
+                (&state.config.monitor_id, state.config.window_pos)
+            {
                 if let Some(orig_mon) = crate::monitor::find_monitor(&monitors, saved_id) {
                     // Исходный экран вернулся! Переносим гаджет на его старое место (физические пиксели)
                     let phys_size = ui.max_rect().size() * orig_mon.scale;
@@ -508,11 +528,8 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     if let Some(fallback_mon) = crate::monitor::primary_or_first(&monitors) {
                         let phys_size = ui.max_rect().size() * fallback_mon.scale;
                         let rel = state.config.rel_pos.unwrap_or([0.9, 0.05]);
-                        let fallback_pos = crate::monitor::pos_from_rel(
-                            rel,
-                            phys_size,
-                            &fallback_mon.work_rect,
-                        );
+                        let fallback_pos =
+                            crate::monitor::pos_from_rel(rel, phys_size, &fallback_mon.work_rect);
                         crate::platform::set_window_pos_physical(
                             fallback_pos.x.round() as i32,
                             fallback_pos.y.round() as i32,
@@ -608,7 +625,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     let btn_y = (bar_rect.top() + 11.5).max(rect.top() + 12.5);
     let refresh_center = Pos2::new(bar_rect.left() + 13.0, btn_y);
     let refresh_rect = Rect::from_center_size(refresh_center, Vec2::new(15.0, 14.0));
-    let refresh_resp = ui.interact(refresh_rect, ui.scope_id().with("gadget_refresh_btn"), Sense::click());
+    let refresh_resp = ui.interact(
+        refresh_rect,
+        ui.scope_id().with("gadget_refresh_btn"),
+        Sense::click(),
+    );
     if refresh_resp.clicked() {
         state.polling_paused = false;
         state.manual_refresh_requested = true;
@@ -617,7 +638,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     // Кнопки управления окном справа: Свернуть (—) и Закрыть (×)
     let close_center = Pos2::new(bar_rect.right() - 12.0, btn_y);
     let close_rect = Rect::from_center_size(close_center, Vec2::new(14.0, 14.0));
-    let close_resp = ui.interact(close_rect, ui.scope_id().with("gadget_close_btn"), Sense::click());
+    let close_resp = ui.interact(
+        close_rect,
+        ui.scope_id().with("gadget_close_btn"),
+        Sense::click(),
+    );
     if close_resp.clicked() {
         state.save_settings_to_disk();
         state.uptime_history.force_save();
@@ -626,7 +651,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
 
     let min_center = Pos2::new(bar_rect.right() - 27.0, btn_y);
     let min_rect = Rect::from_center_size(min_center, Vec2::new(14.0, 14.0));
-    let min_resp = ui.interact(min_rect, ui.scope_id().with("gadget_minimize_btn"), Sense::click());
+    let min_resp = ui.interact(
+        min_rect,
+        ui.scope_id().with("gadget_minimize_btn"),
+        Sense::click(),
+    );
     if min_resp.clicked() {
         state.minimized_to_tray = true;
         apply_minimized_visibility(&ctx, state);
@@ -635,9 +664,16 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     // Перетаскивание окна за свободную область шапки между кнопками (ниже верхних 5px для ресайза)
     let drag_rect = Rect::from_min_max(
         Pos2::new(refresh_rect.right() + 1.0, rect.top() + 5.0),
-        Pos2::new((min_rect.left() - 1.0).max(refresh_rect.right() + 2.0), bar_rect.bottom()),
+        Pos2::new(
+            (min_rect.left() - 1.0).max(refresh_rect.right() + 2.0),
+            bar_rect.bottom(),
+        ),
     );
-    let bar_resp = ui.interact(drag_rect, ui.scope_id().with("gadget_top_drag"), Sense::click_and_drag());
+    let bar_resp = ui.interact(
+        drag_rect,
+        ui.scope_id().with("gadget_top_drag"),
+        Sense::click_and_drag(),
+    );
     if bar_resp.drag_started_by(egui::PointerButton::Primary) && state.active_resize.is_none() {
         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
         state.is_user_dragging_window = true;
@@ -926,7 +962,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             };
                         let lat_width = if let Some(ref lbl) = latency_label {
                             ui.painter()
-                                .layout_no_wrap(lbl.clone(), FontId::proportional(lat_fs), pal.host_text)
+                                .layout_no_wrap(
+                                    lbl.clone(),
+                                    FontId::proportional(lat_fs),
+                                    pal.host_text,
+                                )
                                 .size()
                                 .x
                                 + 6.0
@@ -1085,7 +1125,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
         let handles = [
             (
                 ResizeEdge::TopLeft,
-                Rect::from_min_max(rect.min, Pos2::new(rect.left() + top_corner, rect.top() + top_corner)),
+                Rect::from_min_max(
+                    rect.min,
+                    Pos2::new(rect.left() + top_corner, rect.top() + top_corner),
+                ),
                 "res_tl",
             ),
             (
@@ -1243,10 +1286,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
         && state.editing_group.is_none()
         && ctx.input(|i| i.pointer.has_pointer());
     if can_show_tooltip {
-        if let (Some((check, row_rect)), Some(outer)) = (
-            hovered_tooltip,
-            ctx.input(|i| i.viewport().outer_rect),
-        ) {
+        if let (Some((check, row_rect)), Some(outer)) =
+            (hovered_tooltip, ctx.input(|i| i.viewport().outer_rect))
+        {
             let now_ts = chrono::Utc::now().timestamp();
             let windows = state.uptime_history.windows(&check.config, now_ts);
             crate::ui::tooltip::show(
@@ -1283,10 +1325,22 @@ fn draw_inside_border(painter: &egui::Painter, rect: Rect, color: Color32) {
     let p_min = rect.min + Vec2::new(0.5, 0.5);
     let p_max = rect.max - Vec2::new(0.5, 0.5);
 
-    painter.line_segment([Pos2::new(p_min.x, p_min.y), Pos2::new(p_max.x, p_min.y)], stroke);
-    painter.line_segment([Pos2::new(p_max.x, p_min.y), Pos2::new(p_max.x, p_max.y)], stroke);
-    painter.line_segment([Pos2::new(p_max.x, p_max.y), Pos2::new(p_min.x, p_max.y)], stroke);
-    painter.line_segment([Pos2::new(p_min.x, p_max.y), Pos2::new(p_min.x, p_min.y)], stroke);
+    painter.line_segment(
+        [Pos2::new(p_min.x, p_min.y), Pos2::new(p_max.x, p_min.y)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(p_max.x, p_min.y), Pos2::new(p_max.x, p_max.y)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(p_max.x, p_max.y), Pos2::new(p_min.x, p_max.y)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(p_min.x, p_max.y), Pos2::new(p_min.x, p_min.y)],
+        stroke,
+    );
 }
 
 /// Ненавязчивая классическая насечка изменения размера в правом нижнем углу
@@ -1374,7 +1428,10 @@ fn draw_glossy_optional_offline(painter: &egui::Painter, center: Pos2) {
     // 1. Тёмно-янтарная тень/фаска снизу-справа
     let shadow_color = Color32::from_rgb(0x8A, 0x62, 0x00);
     let off = Vec2::new(0.8, 0.8);
-    painter.line_segment([p_left + off, p_right + off], Stroke::new(3.0, shadow_color));
+    painter.line_segment(
+        [p_left + off, p_right + off],
+        Stroke::new(3.0, shadow_color),
+    );
 
     // 2. Основное тело: сочный янтарно-жёлтый #FFCA18
     let main_color = Color32::from_rgb(0xFF, 0xCA, 0x18);
@@ -1502,7 +1559,10 @@ fn draw_arc_with_arrow(
 
     // Наконечник стрелки на конце дуги
     let tip_angle = start_angle + arc_len;
-    let tip = Pos2::new(center.x + r * tip_angle.cos(), center.y + r * tip_angle.sin());
+    let tip = Pos2::new(
+        center.x + r * tip_angle.cos(),
+        center.y + r * tip_angle.sin(),
+    );
     let tang = tip_angle + std::f32::consts::FRAC_PI_2;
     let barb1 = tip + Vec2::new((tang + 2.4).cos(), (tang + 2.4).sin()) * 2.6;
     let barb2 = tip + Vec2::new((tang - 2.4).cos(), (tang - 2.4).sin()) * 2.6;

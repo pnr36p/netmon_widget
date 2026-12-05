@@ -423,7 +423,8 @@ impl AppState {
                 self.uptime_history
                     .record(&ch.config, res.timestamp.timestamp(), res.ok);
                 if ch.config.notify && !muted {
-                    if let Some(notif) = build_status_notification(&ch.config, prev_ok, &res, lang) {
+                    if let Some(notif) = build_status_notification(&ch.config, prev_ok, &res, lang)
+                    {
                         if self.pending_notifications.len() >= 32 {
                             self.pending_notifications.pop_front();
                         }
@@ -454,8 +455,10 @@ impl AppState {
 
     pub fn open_settings(&mut self) {
         if !self.show_settings {
-            let size =
-                crate::ui::settings::clamped_window_size(self.config.language, self.main_outer_rect);
+            let size = crate::ui::settings::clamped_window_size(
+                self.config.language,
+                self.main_outer_rect,
+            );
             self.settings_open_pos = crate::monitor::place_child_near_main(
                 self.main_outer_rect,
                 size,
@@ -490,7 +493,9 @@ impl AppState {
     }
 
     pub fn delete_check(&mut self, sec_idx: usize, chk_idx: usize) {
-        if sec_idx < self.config.sections.len() && chk_idx < self.config.sections[sec_idx].checks.len() {
+        if sec_idx < self.config.sections.len()
+            && chk_idx < self.config.sections[sec_idx].checks.len()
+        {
             self.config.sections[sec_idx].checks.remove(chk_idx);
         }
         if sec_idx < self.sections.len() && chk_idx < self.sections[sec_idx].checks.len() {
@@ -679,7 +684,10 @@ fn build_status_notification(
             .filter(|e| !e.is_empty())
             .map(|e| format!(" — {}", e))
             .unwrap_or_default();
-        let body = format!("{} ({}) {}{}", cfg.name, cfg.host, s.notify_unreachable, reason);
+        let body = format!(
+            "{} ({}) {}{}",
+            cfg.name, cfg.host, s.notify_unreachable, reason
+        );
         let level = if cfg.is_optional() {
             TrayNotifyLevel::Warning
         } else {
@@ -959,9 +967,8 @@ type = "ping"
         // Overwrite with invalid TOML and advance mtime so hot-reload triggers.
         std::fs::write(&path, "interval_sec = [broken toml").unwrap();
         if let Ok(file) = std::fs::OpenOptions::new().write(true).open(&path) {
-            let _ = file.set_modified(
-                std::time::SystemTime::now() + std::time::Duration::from_secs(5),
-            );
+            let _ =
+                file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5));
         }
 
         let reloaded = st.reload_from_path_if_modified(&path);

@@ -70,7 +70,8 @@ mod win {
 
     pub fn is_system_dark_theme() -> bool {
         unsafe {
-            let subkey = encode_wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            let subkey =
+                encode_wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
             let val_name = encode_wide("AppsUseLightTheme");
             let mut hkey: HKEY = std::ptr::null_mut();
             if RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) != 0 {
@@ -126,7 +127,13 @@ mod win {
             let subkey = encode_wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
             let val_name = encode_wide(&name);
             let mut hkey: HKEY = std::ptr::null_mut();
-            let st = RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_SET_VALUE, &mut hkey);
+            let st = RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut hkey,
+            );
             if st != 0 {
                 return Err(format!("RegOpenKeyExW error {}", st));
             }
@@ -171,7 +178,11 @@ mod win {
 
     #[repr(C)]
     struct ITaskbarListVtbl {
-        query_interface: unsafe extern "system" fn(*mut std::ffi::c_void, *const Guid, *mut *mut std::ffi::c_void) -> i32,
+        query_interface: unsafe extern "system" fn(
+            *mut std::ffi::c_void,
+            *const Guid,
+            *mut *mut std::ffi::c_void,
+        ) -> i32,
         add_ref: unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
         release: unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
         hr_init: unsafe extern "system" fn(*mut std::ffi::c_void) -> i32,
@@ -388,7 +399,10 @@ mod win {
             if proc.is_null() {
                 return None;
             }
-            Some(std::mem::transmute::<*const std::ffi::c_void, GetDpiForWindowFn>(proc))
+            Some(std::mem::transmute::<
+                *const std::ffi::c_void,
+                GetDpiForWindowFn,
+            >(proc))
         });
 
         if let Some(func) = func_opt {
@@ -472,8 +486,10 @@ mod win {
 
                         let grab_x = start_cx - start_l;
                         let grab_y = start_cy - start_t;
-                        let adj_grab_x = ((grab_x as f32) * (w as f32) / (start_w as f32)).round() as i32;
-                        let adj_grab_y = ((grab_y as f32) * (h as f32) / (start_h as f32)).round() as i32;
+                        let adj_grab_x =
+                            ((grab_x as f32) * (w as f32) / (start_w as f32)).round() as i32;
+                        let adj_grab_y =
+                            ((grab_y as f32) * (h as f32) / (start_h as f32)).round() as i32;
 
                         let true_left = pt.x - adj_grab_x;
                         let true_top = pt.y - adj_grab_y;
@@ -535,11 +551,8 @@ mod win {
             return;
         }
         unsafe {
-            let prev = SetWindowLongPtrW(
-                hwnd,
-                GWLP_WNDPROC,
-                subclass_wndproc as *const () as isize,
-            );
+            let prev =
+                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, subclass_wndproc as *const () as isize);
             if prev != 0 {
                 ORIG_WNDPROC.store(prev, Ordering::Relaxed);
             }
@@ -746,12 +759,8 @@ impl ResizeEdge {
         match self {
             ResizeEdge::Left | ResizeEdge::Right => eframe::egui::CursorIcon::ResizeHorizontal,
             ResizeEdge::Top | ResizeEdge::Bottom => eframe::egui::CursorIcon::ResizeVertical,
-            ResizeEdge::TopLeft | ResizeEdge::BottomRight => {
-                eframe::egui::CursorIcon::ResizeNwSe
-            }
-            ResizeEdge::TopRight | ResizeEdge::BottomLeft => {
-                eframe::egui::CursorIcon::ResizeNeSw
-            }
+            ResizeEdge::TopLeft | ResizeEdge::BottomRight => eframe::egui::CursorIcon::ResizeNwSe,
+            ResizeEdge::TopRight | ResizeEdge::BottomLeft => eframe::egui::CursorIcon::ResizeNeSw,
         }
     }
 }
@@ -893,7 +902,10 @@ mod tests {
     fn distinct_folders_produce_distinct_autostart_names() {
         let a = std::path::Path::new(r"C:\Apps\Work\netmon_widget.exe");
         let b = std::path::Path::new(r"C:\Apps\Home\netmon_widget.exe");
-        assert_ne!(autostart_value_name_for_exe(a), autostart_value_name_for_exe(b));
+        assert_ne!(
+            autostart_value_name_for_exe(a),
+            autostart_value_name_for_exe(b)
+        );
         assert_eq!(
             autostart_value_name_for_exe(a),
             autostart_value_name_for_exe(std::path::Path::new(r"c:\apps\work\netmon_widget.exe"))

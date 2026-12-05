@@ -14,8 +14,8 @@ mod updater;
 
 use config::load_config;
 use state::{AppState, CheckUpdate};
-use std::sync::{Arc, Mutex};
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 struct NetmonApp {
@@ -248,13 +248,19 @@ fn main() -> eframe::Result<()> {
             .sections
             .iter()
             .map(|s| {
-                let rows = if s.collapsed { 0.0 } else { s.checks.len() as f32 };
+                let rows = if s.collapsed {
+                    0.0
+                } else {
+                    s.checks.len() as f32
+                };
                 cfg.size.header_height() + rows * cfg.size.row_height()
             })
             .sum::<f32>()
         + 4.0;
     let initial_width = cfg.custom_width.unwrap_or_else(|| cfg.size.width());
-    let initial_height = cfg.custom_height.unwrap_or_else(|| calculated_height.clamp(120.0, 950.0));
+    let initial_height = cfg
+        .custom_height
+        .unwrap_or_else(|| calculated_height.clamp(120.0, 950.0));
     let window_size = eframe::egui::Vec2::new(initial_width, initial_height);
 
     // Определяем позицию окна (в физических пикселях виртуального экрана) с учетом DPI и прижатия к краю
@@ -267,56 +273,66 @@ fn main() -> eframe::Result<()> {
             0.0
         }
     };
-    let (resolved_pos, resolved_mon_id, fallback_active) = if let (Some(saved_pos), Some(saved_id)) = (cfg.window_pos, &cfg.monitor_id) {
-        if let Some(target_mon) = monitor::find_monitor(&monitors, saved_id) {
-            let phys_size = window_size * target_mon.scale;
+    let (resolved_pos, resolved_mon_id, fallback_active) =
+        if let (Some(saved_pos), Some(saved_id)) = (cfg.window_pos, &cfg.monitor_id) {
+            if let Some(target_mon) = monitor::find_monitor(&monitors, saved_id) {
+                let phys_size = window_size * target_mon.scale;
+                let pos = eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]);
+                let snapped = monitor::snap_to_work_area_with_threshold(
+                    pos,
+                    phys_size,
+                    &target_mon.work_rect,
+                    snap_thresh(target_mon.scale),
+                    true,
+                );
+                (snapped, saved_id.clone(), false)
+            } else if let Some(fallback_mon) = monitor::primary_or_first(&monitors) {
+                let phys_size = window_size * fallback_mon.scale;
+                let rel = cfg.rel_pos.unwrap_or([0.9, 0.05]);
+                let pos = monitor::pos_from_rel(rel, phys_size, &fallback_mon.work_rect);
+                (pos, saved_id.clone(), true)
+            } else {
+                (
+                    eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]),
+                    saved_id.clone(),
+                    false,
+                )
+            }
+        } else if let Some(saved_pos) = cfg.window_pos {
             let pos = eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]);
-            let snapped = monitor::snap_to_work_area_with_threshold(
-                pos,
-                phys_size,
-                &target_mon.work_rect,
-                snap_thresh(target_mon.scale),
-                true,
-            );
-            (snapped, saved_id.clone(), false)
-        } else if let Some(fallback_mon) = monitor::primary_or_first(&monitors) {
-            let phys_size = window_size * fallback_mon.scale;
-            let rel = cfg.rel_pos.unwrap_or([0.9, 0.05]);
-            let pos = monitor::pos_from_rel(rel, phys_size, &fallback_mon.work_rect);
-            (pos, saved_id.clone(), true)
+            if let Some(mon) = monitor::primary_or_first(&monitors) {
+                let phys_size = window_size * mon.scale;
+                let snapped = monitor::snap_to_work_area_with_threshold(
+                    pos,
+                    phys_size,
+                    &mon.work_rect,
+                    snap_thresh(mon.scale),
+                    true,
+                );
+                (snapped, mon.id.clone(), false)
+            } else {
+                (pos, String::new(), false)
+            }
+        } else if let Some(primary) = monitor::primary_or_first(&monitors) {
+            let phys_size = window_size * primary.scale;
+            let pos = monitor::pos_from_rel([1.0, 0.05], phys_size, &primary.work_rect);
+            (pos, primary.id.clone(), false)
         } else {
-            (eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]), saved_id.clone(), false)
-        }
-    } else if let Some(saved_pos) = cfg.window_pos {
-        let pos = eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]);
-        if let Some(mon) = monitor::primary_or_first(&monitors) {
-            let phys_size = window_size * mon.scale;
-            let snapped = monitor::snap_to_work_area_with_threshold(
-                pos,
-                phys_size,
-                &mon.work_rect,
-                snap_thresh(mon.scale),
-                true,
-            );
-            (snapped, mon.id.clone(), false)
-        } else {
-            (pos, String::new(), false)
-        }
-    } else if let Some(primary) = monitor::primary_or_first(&monitors) {
-        let phys_size = window_size * primary.scale;
-        let pos = monitor::pos_from_rel([1.0, 0.05], phys_size, &primary.work_rect);
-        (pos, primary.id.clone(), false)
-    } else {
-        (eframe::egui::Pos2::new(100.0, 100.0), String::new(), false)
-    };
+            (eframe::egui::Pos2::new(100.0, 100.0), String::new(), false)
+        };
 
     cfg.fallback_active = fallback_active;
     if !fallback_active && !resolved_mon_id.is_empty() {
         cfg.monitor_id = Some(resolved_mon_id);
         cfg.window_pos = Some([resolved_pos.x, resolved_pos.y]);
-        if let Some(mon) = monitor::find_monitor(&monitors, cfg.monitor_id.as_deref().unwrap_or("")) {
+        if let Some(mon) = monitor::find_monitor(&monitors, cfg.monitor_id.as_deref().unwrap_or(""))
+        {
             let phys_size = window_size * mon.scale;
-            cfg.rel_pos = Some(monitor::calculate_rel_pos(resolved_pos, phys_size, &mon.work_rect));
+            cfg.rel_pos = Some(monitor::calculate_rel_pos(
+                resolved_pos,
+                phys_size,
+                &mon.work_rect,
+            ));
         }
     }
 
