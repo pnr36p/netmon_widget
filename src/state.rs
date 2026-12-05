@@ -5,6 +5,7 @@ use chrono::{DateTime, Local};
 pub struct CheckResult {
     pub ok: bool,
     pub latency_ms: Option<u64>,
+    pub cert_days_left: Option<u32>,
     pub error: Option<String>,
     pub timestamp: DateTime<Local>,
 }
@@ -38,6 +39,19 @@ impl CheckState {
         self.result
             .as_ref()
             .is_some_and(|r| r.ok && r.latency_ms.is_some_and(|ms| ms >= warn))
+    }
+
+    pub fn is_cert_expiring_soon(&self) -> bool {
+        let Some(warn_days) = self.config.cert_warn_days.filter(|&d| d > 0) else {
+            return false;
+        };
+        self.result
+            .as_ref()
+            .is_some_and(|r| r.ok && r.cert_days_left.is_some_and(|d| d < warn_days))
+    }
+
+    pub fn has_warning(&self) -> bool {
+        self.is_high_latency() || self.is_cert_expiring_soon()
     }
 }
 
@@ -745,6 +759,7 @@ mod tests {
         CheckResult {
             ok,
             latency_ms: if ok { Some(2) } else { None },
+            cert_days_left: None,
             error: if ok { None } else { Some("Timeout".into()) },
             timestamp: Local::now(),
         }
@@ -1035,6 +1050,7 @@ type = "ping"
             CheckResult {
                 ok: true,
                 latency_ms: Some(150),
+                cert_days_left: None,
                 error: None,
                 timestamp: Local::now(),
             },

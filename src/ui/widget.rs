@@ -872,7 +872,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     for ch in &section.checks {
                         match &ch.result {
                             Some(r) if r.ok => {
-                                if ch.is_high_latency() {
+                                if ch.has_warning() {
                                     has_warn = true;
                                 }
                             }
@@ -1007,7 +1007,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                         // 3D-иконка статуса справа
                         let icon_center = Pos2::new(row_rect.right() - 13.0, row_rect.center().y);
                         match &check.result {
-                            Some(res) if res.ok && check.is_high_latency() => {
+                            Some(res) if res.ok && check.has_warning() => {
                                 draw_glossy_optional_offline(ui.painter(), icon_center);
                             }
                             Some(res) if res.ok => {

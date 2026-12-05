@@ -1482,6 +1482,7 @@ dependencies = [
  "tokio",
  "toml",
  "trust-dns-resolver",
+ "untrusted",
 ]
 
 [[package]]
