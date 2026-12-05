@@ -176,6 +176,8 @@ pub struct CheckConfig {
     pub cert_warn_days: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_hex: Option<String>,
 }
 
 impl Default for CheckConfig {
@@ -196,6 +198,7 @@ impl Default for CheckConfig {
             expect_ip: None,
             cert_warn_days: None,
             detail_prefix: None,
+            payload_hex: None,
         }
     }
 }
@@ -212,6 +215,7 @@ impl CheckConfig {
                     | "soft"
                     | "ping?"
                     | "tcp_optional"
+                    | "udp_optional"
                     | "http_optional"
                     | "https_optional"
                     | "dns_optional"
@@ -223,6 +227,7 @@ impl CheckConfig {
         match self.kind.as_str() {
             "ping_optional" | "optional" | "soft" | "ping?" => "ping",
             "tcp_optional" => "tcp",
+            "udp_optional" => "udp",
             "http_optional" => "http",
             "https_optional" => "https",
             "dns_optional" => "dns",
@@ -733,4 +738,123 @@ pub fn save_config(cfg: &AppConfig) {
 pub fn save_config_with_sections(cfg: &AppConfig) {
     let path = config_path();
     write_toml_with_header(&path, cfg);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_config_without_new_fields_parses_and_omits_unset_keys() {
+        let legacy_toml = r#"
+interval_sec = 5
+opacity = 0.85
+always_on_top = true
+
+[[sections]]
+name = "Internet"
+
+[[sections.checks]]
+name = "DNS"
+host = "1.1.1.1"
+type = "dns"
+timeout_ms = 2000
+
+[[sections.checks]]
+name = "Web"
+host = "https://example.com/"
+type = "https"
+expect_status = 200
+expect_text = "Example"
+"#;
+
+        let parsed: AppConfig = toml::from_str(legacy_toml).unwrap();
+        assert_eq!(parsed.sections.len(), 1);
+        let checks = &parsed.sections[0].checks;
+        assert_eq!(checks.len(), 2);
+
+        for chk in checks {
+            assert_eq!(chk.expect_ip, None);
+            assert_eq!(chk.cert_warn_days, None);
+            assert_eq!(chk.detail_prefix, None);
+            assert_eq!(chk.payload_hex, None);
+        }
+
+        let serialized = toml::to_string_pretty(&parsed).unwrap();
+        assert!(!serialized.contains("expect_ip"));
+        assert!(!serialized.contains("cert_warn_days"));
+        assert!(!serialized.contains("detail_prefix"));
+        assert!(!serialized.contains("payload_hex"));
+    }
+
+    #[test]
+    fn extended_config_fields_and_udp_types_parse_and_roundtrip() {
+        let new_toml = r#"
+[[sections]]
+name = "VPS"
+
+[[sections.checks]]
+name = "Node DNS"
+host = "debian.example.net"
+type = "dns"
+expect_ip = "179.254.146.230, 2001:db8::1"
+
+[[sections.checks]]
+name = "Node Health"
+host = "https://example.net/health.txt"
+type = "https"
+expect_text = "status=OK"
+detail_prefix = "fail="
+cert_warn_days = 14
+
+[[sections.checks]]
+name = "Zero Cert Days Ignored"
+host = "https://example.net/"
+type = "https"
+cert_warn_days = 0
+
+[[sections.checks]]
+name = "QUIC Probe"
+host = "example.net"
+type = "udp_optional"
+port = 443
+payload_hex = "c000000001088394c8f03e51570800"
+"#;
+
+        let parsed: AppConfig = toml::from_str(new_toml).unwrap();
+        let checks = &parsed.sections[0].checks;
+        assert_eq!(checks.len(), 4);
+
+        assert_eq!(
+            checks[0].expect_ip.as_deref(),
+            Some("179.254.146.230, 2001:db8::1")
+        );
+        assert_eq!(checks[1].detail_prefix.as_deref(), Some("fail="));
+        assert_eq!(checks[1].cert_warn_days, Some(14));
+        assert_eq!(checks[2].cert_warn_days, None);
+
+        assert!(checks[3].is_optional());
+        assert_eq!(checks[3].base_kind(), "udp");
+        assert_eq!(checks[3].effective_port(), 443);
+        assert_eq!(
+            checks[3].payload_hex.as_deref(),
+            Some("c000000001088394c8f03e51570800")
+        );
+
+        let serialized = toml::to_string_pretty(&parsed).unwrap();
+        let reparsed: AppConfig = toml::from_str(&serialized).unwrap();
+        assert_eq!(
+            reparsed.sections[0].checks[0].expect_ip,
+            checks[0].expect_ip
+        );
+        assert_eq!(reparsed.sections[0].checks[1].cert_warn_days, Some(14));
+        assert_eq!(
+            reparsed.sections[0].checks[1].detail_prefix.as_deref(),
+            Some("fail=")
+        );
+        assert_eq!(
+            reparsed.sections[0].checks[3].payload_hex,
+            checks[3].payload_hex
+        );
+    }
 }

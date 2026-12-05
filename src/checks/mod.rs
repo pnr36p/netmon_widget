@@ -2,6 +2,7 @@ pub mod dns;
 pub mod https;
 pub mod ping;
 pub mod tcp;
+pub mod udp;
 
 use crate::config::CheckConfig;
 use crate::state::CheckResult;
@@ -51,6 +52,9 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
                     .await
                     .map(|()| None),
                 "tcp" => tcp::connect(&host, port, timeout).await.map(|()| None),
+                "udp" => udp::probe(&host, port, timeout, cfg.payload_hex.as_deref())
+                    .await
+                    .map(|()| None),
                 other => Err(format!("unknown check type: {}", other)),
             };
             let ms = ((start.elapsed().as_micros() + 500) / 1000) as u64;
