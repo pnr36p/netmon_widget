@@ -808,26 +808,31 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     );
                 }
 
-                ui.painter().text(
-                    Pos2::new(header_rect.left() + 5.0, header_rect.center().y),
-                    Align2::LEFT_CENTER,
-                    if section.collapsed { "▸" } else { "▾" },
-                    FontId::proportional((header_fs - 1.0).max(8.0)),
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 200),
+                draw_section_chevron(
+                    ui.painter(),
+                    Pos2::new(header_rect.left() + 8.5, header_rect.center().y),
+                    section.collapsed,
                 );
+
+                let show_collapsed_led = section.collapsed && !section.checks.is_empty();
+                let max_sec_title_w =
+                    (header_rect.width() - if show_collapsed_led { 38.0 } else { 30.0 }).max(16.0);
+                let sec_title =
+                    truncate_text(ui.painter(), &section.name, max_sec_title_w, header_fs);
 
                 // Белый текст строго по центру
                 ui.painter().text(
                     header_rect.center(),
                     Align2::CENTER_CENTER,
-                    &section.name,
+                    sec_title,
                     FontId::proportional(header_fs),
                     Color32::WHITE,
                 );
 
-                if section.collapsed && !section.checks.is_empty() {
+                if show_collapsed_led {
                     let mut has_crit_err = false;
                     let mut has_warn = false;
+                    let mut has_pending = false;
                     for ch in &section.checks {
                         match &ch.result {
                             Some(r) if r.ok => {
@@ -842,20 +847,22 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                                     has_crit_err = true;
                                 }
                             }
-                            None => has_warn = true,
+                            None => has_pending = true,
                         }
                     }
-                    let dot_color = if has_crit_err {
-                        Color32::from_rgb(0xFA, 0x24, 0x24)
+                    let led_kind = if has_crit_err {
+                        CollapsedLedKind::Error
                     } else if has_warn {
-                        Color32::from_rgb(0xFF, 0xCA, 0x18)
+                        CollapsedLedKind::Warn
+                    } else if has_pending {
+                        CollapsedLedKind::Pending
                     } else {
-                        Color32::from_rgb(0x32, 0xD7, 0x3C)
+                        CollapsedLedKind::Ok
                     };
-                    ui.painter().circle_filled(
-                        Pos2::new(header_rect.right() - 8.0, header_rect.center().y),
-                        3.0,
-                        dot_color,
+                    draw_glossy_led(
+                        ui.painter(),
+                        Pos2::new(header_rect.right() - 13.0, header_rect.center().y),
+                        led_kind,
                     );
                 }
 
@@ -1386,6 +1393,71 @@ fn draw_pending_icon(painter: &egui::Painter, center: Pos2) {
     let stroke = Stroke::new(1.2, Color32::from_rgb(0x88, 0x88, 0x88));
     painter.circle_stroke(center, 3.5, stroke);
     painter.circle_filled(center, 1.2, Color32::from_rgb(0xC0, 0xC0, 0xC0));
+}
+
+#[derive(Clone, Copy)]
+enum CollapsedLedKind {
+    Ok,
+    Warn,
+    Error,
+    Pending,
+}
+
+/// Vector chevron for group state: right `›` (collapsed) / down `⌄` (expanded).
+fn draw_section_chevron(painter: &egui::Painter, center: Pos2, collapsed: bool) {
+    let cx = center.x;
+    let cy = center.y;
+
+    let pts = if collapsed {
+        vec![
+            Pos2::new(cx - 1.5, cy - 3.1),
+            Pos2::new(cx + 1.8, cy),
+            Pos2::new(cx - 1.5, cy + 3.1),
+        ]
+    } else {
+        vec![
+            Pos2::new(cx - 3.1, cy - 1.4),
+            Pos2::new(cx, cy + 1.9),
+            Pos2::new(cx + 3.1, cy - 1.4),
+        ]
+    };
+
+    let shadow_pts: Vec<Pos2> = pts.iter().map(|p| *p + Vec2::new(0.5, 0.6)).collect();
+    painter.add(egui::Shape::line(
+        shadow_pts,
+        Stroke::new(1.8, Color32::from_rgba_unmultiplied(0, 15, 55, 140)),
+    ));
+    painter.add(egui::Shape::line(pts, Stroke::new(1.65, Color32::WHITE)));
+}
+
+/// Glossy 3D LED indicator for collapsed section summary status.
+fn draw_glossy_led(painter: &egui::Painter, center: Pos2, kind: CollapsedLedKind) {
+    let (rim, main, highlight) = match kind {
+        CollapsedLedKind::Ok => (
+            Color32::from_rgb(0x0B, 0x3B, 0x12),
+            Color32::from_rgb(0x32, 0xD7, 0x3C),
+            Color32::from_rgb(0xB8, 0xFF, 0xBE),
+        ),
+        CollapsedLedKind::Warn => (
+            Color32::from_rgb(0x4A, 0x33, 0x00),
+            Color32::from_rgb(0xFF, 0xCA, 0x18),
+            Color32::from_rgb(0xFF, 0xF5, 0xAD),
+        ),
+        CollapsedLedKind::Error => (
+            Color32::from_rgb(0x4A, 0x08, 0x08),
+            Color32::from_rgb(0xFA, 0x24, 0x24),
+            Color32::from_rgb(0xFF, 0xB0, 0xB0),
+        ),
+        CollapsedLedKind::Pending => (
+            Color32::from_rgb(0x22, 0x2A, 0x36),
+            Color32::from_rgb(0x9A, 0xA2, 0xAE),
+            Color32::from_rgb(0xE6, 0xEC, 0xF5),
+        ),
+    };
+
+    painter.circle_filled(Pos2::new(center.x, center.y + 0.3), 4.0, rim);
+    painter.circle_filled(center, 3.2, main);
+    painter.circle_filled(Pos2::new(center.x - 1.0, center.y - 1.0), 1.15, highlight);
 }
 
 /// Круговые синие стрелочки обновления 🗘
