@@ -357,7 +357,7 @@ impl SizePreset {
     pub fn row_height(&self) -> f32 {
         match self {
             SizePreset::Xs => 16.0,
-            SizePreset::S => 17.5,
+            SizePreset::S => 18.0,
             SizePreset::M => 20.0,
             SizePreset::L => 22.0,
             SizePreset::Xl => 24.0,
@@ -365,7 +365,13 @@ impl SizePreset {
     }
 
     pub fn header_height(&self) -> f32 {
-        12.0
+        match self {
+            SizePreset::Xs => 13.0,
+            SizePreset::S => 14.0,
+            SizePreset::M => 16.0,
+            SizePreset::L => 18.0,
+            SizePreset::Xl => 20.0,
+        }
     }
 }
 

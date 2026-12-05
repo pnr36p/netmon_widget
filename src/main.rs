@@ -247,27 +247,9 @@ fn main() -> eframe::Result<()> {
 
     // Загружаем конфиг и рассчитываем размеры
     let mut cfg = load_config();
-
-    // Высота: шапка (22) + секции (12 каждая) + проверки (17.5 каждая) + рамка
-    let calculated_height = 22.0
-        + cfg
-            .sections
-            .iter()
-            .map(|s| {
-                let rows = if s.collapsed {
-                    0.0
-                } else {
-                    s.checks.len() as f32
-                };
-                cfg.size.header_height() + rows * cfg.size.row_height()
-            })
-            .sum::<f32>()
-        + 4.0;
-    let initial_width = cfg.custom_width.unwrap_or_else(|| cfg.size.width());
-    let initial_height = cfg
-        .custom_height
-        .unwrap_or_else(|| calculated_height.clamp(120.0, 950.0));
-    let window_size = eframe::egui::Vec2::new(initial_width, initial_height);
+    let window_size = ui::widget::desired_widget_size_for_config(&cfg);
+    let initial_width = window_size.x;
+    let initial_height = window_size.y;
 
     // Определяем позицию окна (в физических пикселях виртуального экрана) с учетом DPI и прижатия к краю
     let monitors = monitor::get_all_monitors();

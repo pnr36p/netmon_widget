@@ -49,28 +49,49 @@ impl Palette {
     }
 }
 
+pub const LIST_ITEM_SPACING_Y: f32 = 2.0;
+
+fn compute_widget_size(
+    sz: crate::config::SizePreset,
+    custom_width: Option<f32>,
+    custom_height: Option<f32>,
+    sections: impl Iterator<Item = (bool, usize)>,
+) -> Vec2 {
+    let w = custom_width.unwrap_or_else(|| sz.width());
+    let mut content_h = 0.0f32;
+    let mut item_count = 0usize;
+    for (collapsed, check_count) in sections {
+        let rows = if collapsed { 0 } else { check_count };
+        content_h += sz.header_height() + rows as f32 * sz.row_height();
+        item_count += 1 + rows;
+    }
+    let spacing_h = item_count.saturating_sub(1) as f32 * LIST_ITEM_SPACING_Y;
+    let calc_h = 22.0 + content_h + spacing_h + 4.0;
+    let h = custom_height.unwrap_or_else(|| calc_h.clamp(120.0, 950.0));
+    Vec2::new(w.clamp(110.0, 1000.0), h.clamp(60.0, 2000.0))
+}
+
 pub fn desired_widget_size(state: &AppState) -> Vec2 {
-    let sz = state.config.size;
-    let w = state.config.custom_width.unwrap_or_else(|| sz.width());
-    let calc_h = 22.0
-        + state
+    compute_widget_size(
+        state.config.size,
+        state.config.custom_width,
+        state.config.custom_height,
+        state
             .sections
             .iter()
-            .map(|sec| {
-                let rows = if sec.collapsed {
-                    0.0
-                } else {
-                    sec.checks.len() as f32
-                };
-                sz.header_height() + rows * sz.row_height()
-            })
-            .sum::<f32>()
-        + 4.0;
-    let h = state
-        .config
-        .custom_height
-        .unwrap_or_else(|| calc_h.clamp(120.0, 950.0));
-    Vec2::new(w.clamp(110.0, 1000.0), h.clamp(60.0, 2000.0))
+            .map(|sec| (sec.collapsed, sec.checks.len())),
+    )
+}
+
+pub fn desired_widget_size_for_config(cfg: &crate::config::AppConfig) -> Vec2 {
+    compute_widget_size(
+        cfg.size,
+        cfg.custom_width,
+        cfg.custom_height,
+        cfg.sections
+            .iter()
+            .map(|sec| (sec.collapsed, sec.checks.len())),
+    )
 }
 
 pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
@@ -800,6 +821,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut content_ui, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(0.0, LIST_ITEM_SPACING_Y);
             for (sec_idx, section) in state.sections.iter().enumerate() {
                 // Синяя полоса-разделитель: перетаскивание изменяет порядок групп в реальном времени
                 let (header_rect, header_resp) = ui.allocate_exact_size(
@@ -1608,5 +1630,64 @@ fn truncate_text(painter: &egui::Painter, text: &str, max_width_px: f32, font_si
         let mut s: String = chars[..lo].iter().collect();
         s.push('…');
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{AppConfig, CheckConfig, SectionConfig, SizePreset};
+
+    #[test]
+    fn size_presets_keep_even_integer_spacing_and_headroom_for_all_variants() {
+        let presets = [
+            SizePreset::Xs,
+            SizePreset::S,
+            SizePreset::M,
+            SizePreset::L,
+            SizePreset::Xl,
+        ];
+        for sz in presets {
+            assert_eq!(
+                sz.row_height().fract(),
+                0.0,
+                "{sz:?} row_height must be integer"
+            );
+            assert_eq!(
+                sz.header_height().fract(),
+                0.0,
+                "{sz:?} header_height must be integer"
+            );
+            assert!(
+                sz.header_height() >= sz.header_font_size() + 3.0,
+                "{sz:?} header bar too short for font"
+            );
+            assert!(
+                sz.row_height() >= sz.font_size() + 5.0,
+                "{sz:?} row too short for font"
+            );
+        }
+
+        let cfg = AppConfig {
+            size: SizePreset::S,
+            sections: vec![
+                SectionConfig {
+                    name: "Collapsed".into(),
+                    collapsed: true,
+                    checks: vec![CheckConfig::default()],
+                },
+                SectionConfig {
+                    name: "Expanded".into(),
+                    collapsed: false,
+                    checks: vec![CheckConfig::default(), CheckConfig::default()],
+                },
+            ],
+            ..Default::default()
+        };
+        // 2 headers (14*2) + 2 visible rows (18*2) + 3 gaps * 2px + 22 + 4 = 96 -> clamped to 120
+        assert_eq!(
+            desired_widget_size_for_config(&cfg),
+            Vec2::new(130.0, 120.0)
+        );
     }
 }
