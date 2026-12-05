@@ -229,6 +229,7 @@ fn setup_custom_fonts(ctx: &eframe::egui::Context) {
 }
 
 fn main() -> eframe::Result<()> {
+    platform::enable_per_monitor_dpi_awareness();
     updater::cleanup_old_files();
     if matches!(updater::apply_staged_and_restart(), Ok(true)) {
         return Ok(());

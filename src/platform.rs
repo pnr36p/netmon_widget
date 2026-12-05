@@ -585,6 +585,25 @@ mod win {
         }
     }
 
+    pub fn enable_per_monitor_dpi_awareness() {
+        type SetProcessDpiAwarenessContextFn = unsafe extern "system" fn(isize) -> i32;
+        unsafe {
+            let hmod = GetModuleHandleA(c"user32.dll".as_ptr());
+            if hmod.is_null() {
+                return;
+            }
+            let proc = GetProcAddress(hmod, c"SetProcessDpiAwarenessContext".as_ptr());
+            if proc.is_null() {
+                return;
+            }
+            let func: SetProcessDpiAwarenessContextFn = std::mem::transmute(proc);
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4, fallback to _AWARE = -3
+            if func(-4isize) == 0 {
+                let _ = func(-3isize);
+            }
+        }
+    }
+
     pub fn set_window_pos_physical(x: i32, y: i32) -> bool {
         let hwnd = find_main_hwnd();
         if hwnd == 0 {
@@ -856,6 +875,11 @@ pub fn get_window_rect_physical() -> Option<eframe::egui::Rect> {
     {
         None
     }
+}
+
+pub fn enable_per_monitor_dpi_awareness() {
+    #[cfg(target_os = "windows")]
+    win::enable_per_monitor_dpi_awareness();
 }
 
 pub fn set_window_pos_physical(x: i32, y: i32) -> bool {
