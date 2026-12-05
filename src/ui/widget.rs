@@ -1654,9 +1654,9 @@ mod tests {
                 "{sz:?} row_height must be integer"
             );
             assert_eq!(
-                sz.header_height().fract(),
-                0.0,
-                "{sz:?} header_height must be integer"
+                sz.header_height(),
+                sz.row_height(),
+                "{sz:?} header_height must match row_height"
             );
             assert!(
                 sz.header_height() >= sz.header_font_size() + 3.0,
