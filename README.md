@@ -8,13 +8,14 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 
 ## Features
 
-- **5 sensor types:**
+- **6 sensor types:**
   - `ping` — native ICMP Echo via Win32 `IcmpSendEcho` (no external processes)
   - `tcp` — TCP port connect check (default port `80`)
-  - `http` / `https` — HTTP/HTTPS GET expecting `2xx`/`3xx` (default ports `80`/`443`)
-  - `dns` — live UDP DNS query to a DNS server IP or domain resolution (default port `53`)
+  - `udp` — sends `payload_hex` (default empty) to `host:port` and succeeds if any datagram arrives before `timeout_ms`. **Important:** silent UDP services (such as WireGuard / AmneziaWG or Hysteria2 with obfuscation) drop unauthenticated packets without replying and **cannot** be probed this way; use `udp` only for services that reply (DNS, QUIC version negotiation, game servers, etc.).
+  - `http` / `https` — HTTP/HTTPS GET expecting `2xx`/`3xx` (default ports `80`/`443`), with optional `expect_status`, `expect_text`, `detail_prefix` (appends the matching failure line up to 160 chars), and `cert_warn_days` (warns when the leaf TLS certificate expires in fewer than `N` days and fails if expired)
+  - `dns` — live UDP DNS query to a DNS server IP or domain resolution (default port `53`), with optional `expect_ip` (comma-separated IPv4/IPv6 addresses) to catch stale DNS records
 - **Non-critical hosts (`optional`):**
-  - Use `*_optional` types (`ping_optional`, `tcp_optional`, `http_optional`, `https_optional`, `dns_optional`) or `optional = true`.
+  - Use `*_optional` types (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`) or `optional = true`.
   - Displays a **yellow minus** instead of a red cross when offline and does **not** mark the system tray icon as failing (ideal for printers, laptops, etc.).
 - **System / Dark / Light themes:**
   - Follows Windows light/dark personalization (`AppsUseLightTheme`) by default.
@@ -108,6 +109,7 @@ name = "GitHub HTTPS"
 host = "github.com"
 type = "https"       # default port: 443
 interval_sec = 15    # optional: custom poll interval (sec)
+cert_warn_days = 14  # optional: yellow warning if leaf TLS cert expires in < 14 days
 ```
 
 > **Privacy note:** `netmon_widget.toml`, `Network.csv`, and `netmon_history.dat` are excluded via [`.gitignore`](.gitignore) so personal hosts and IP addresses are never committed.

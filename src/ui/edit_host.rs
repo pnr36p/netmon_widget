@@ -9,6 +9,9 @@ fn kind_label(kind: &str, lang: Language) -> &'static str {
         ("tcp", Language::Ru) => "tcp (TCP-порт)",
         ("tcp", Language::En) => "tcp (TCP port)",
         ("tcp", Language::Hr) => "tcp (TCP port)",
+        ("udp", Language::Ru) => "udp (UDP-отклик)",
+        ("udp", Language::En) => "udp (UDP reply)",
+        ("udp", Language::Hr) => "udp (UDP odgovor)",
         ("https", _) => "https (HTTPS GET)",
         ("http", _) => "http (HTTP GET)",
         ("dns", Language::Ru) => "dns (DNS-запрос)",
@@ -43,9 +46,9 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
     let mut builder = egui::ViewportBuilder::default()
         .with_title(title)
-        .with_inner_size([360.0, 520.0])
-        .with_min_inner_size([330.0, 440.0])
-        .with_resizable(false)
+        .with_inner_size([385.0, 585.0])
+        .with_min_inner_size([350.0, 460.0])
+        .with_resizable(true)
         .with_always_on_top();
 
     let applied_initial = state.edit_open_pos.take();
@@ -88,126 +91,181 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 ui.heading(s.host_params_heading);
                 ui.add_space(2.0);
 
-                egui::Grid::new("edit_host_grid")
-                    .num_columns(2)
-                    .spacing([10.0, 8.0])
+                let scroll_h = (ui.available_height() - 42.0).max(200.0);
+                egui::ScrollArea::vertical()
+                    .max_height(scroll_h)
+                    .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        ui.label(s.field_section);
-                        if !section_names.is_empty() {
-                            if edit.target_section_idx >= section_names.len() {
-                                edit.target_section_idx = section_names.len() - 1;
-                            }
-                            egui::ComboBox::from_id_salt("edit_host_section")
-                                .width(210.0)
-                                .selected_text(&section_names[edit.target_section_idx])
-                                .show_ui(ui, |ui| {
-                                    for (idx, sec_name) in section_names.iter().enumerate() {
-                                        ui.selectable_value(
-                                            &mut edit.target_section_idx,
-                                            idx,
-                                            sec_name,
-                                        );
+                        egui::Grid::new("edit_host_grid")
+                            .num_columns(2)
+                            .spacing([10.0, 8.0])
+                            .show(ui, |ui| {
+                                ui.label(s.field_section);
+                                if !section_names.is_empty() {
+                                    if edit.target_section_idx >= section_names.len() {
+                                        edit.target_section_idx = section_names.len() - 1;
                                     }
-                                });
-                        } else {
-                            ui.label("—");
-                        }
-                        ui.end_row();
+                                    egui::ComboBox::from_id_salt("edit_host_section")
+                                        .width(215.0)
+                                        .selected_text(&section_names[edit.target_section_idx])
+                                        .show_ui(ui, |ui| {
+                                            for (idx, sec_name) in section_names.iter().enumerate()
+                                            {
+                                                ui.selectable_value(
+                                                    &mut edit.target_section_idx,
+                                                    idx,
+                                                    sec_name,
+                                                );
+                                            }
+                                        });
+                                } else {
+                                    ui.label("—");
+                                }
+                                ui.end_row();
 
-                        ui.label(s.field_name);
-                        ui.add(egui::TextEdit::singleline(&mut edit.name).desired_width(210.0));
-                        ui.end_row();
+                                ui.label(s.field_name);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.name).desired_width(215.0),
+                                );
+                                ui.end_row();
 
-                        ui.label(s.field_host);
-                        ui.add(egui::TextEdit::singleline(&mut edit.host).desired_width(210.0));
-                        ui.end_row();
+                                ui.label(s.field_host);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.host).desired_width(215.0),
+                                );
+                                ui.end_row();
 
-                        ui.label(s.field_kind);
-                        egui::ComboBox::from_id_salt("edit_host_kind")
-                            .width(210.0)
-                            .selected_text(kind_label(&edit.base_kind, lang))
-                            .show_ui(ui, |ui| {
-                                for k in ["ping", "tcp", "https", "http", "dns"] {
-                                    ui.selectable_value(
-                                        &mut edit.base_kind,
-                                        k.to_string(),
-                                        kind_label(k, lang),
+                                ui.label(s.field_kind);
+                                egui::ComboBox::from_id_salt("edit_host_kind")
+                                    .width(215.0)
+                                    .selected_text(kind_label(&edit.base_kind, lang))
+                                    .show_ui(ui, |ui| {
+                                        for k in ["ping", "tcp", "udp", "https", "http", "dns"] {
+                                            ui.selectable_value(
+                                                &mut edit.base_kind,
+                                                k.to_string(),
+                                                kind_label(k, lang),
+                                            );
+                                        }
+                                    });
+                                ui.end_row();
+
+                                ui.label(s.field_port);
+                                ui.vertical(|ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.port_str)
+                                            .desired_width(120.0)
+                                            .hint_text(s.hint_port_auto),
                                     );
+                                    ui.small(edit.default_port_hint(lang));
+                                });
+                                ui.end_row();
+
+                                ui.label(s.field_timeout);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.timeout_str)
+                                        .desired_width(120.0)
+                                        .hint_text("2000"),
+                                );
+                                ui.end_row();
+
+                                ui.label(s.field_host_interval);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.interval_str)
+                                        .desired_width(120.0)
+                                        .hint_text(s.hint_interval_global),
+                                );
+                                ui.end_row();
+
+                                ui.label(s.field_fail_threshold);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.fail_threshold_str)
+                                        .desired_width(120.0)
+                                        .hint_text(s.hint_default_1),
+                                );
+                                ui.end_row();
+
+                                ui.label(s.field_warn_ms);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut edit.warn_ms_str)
+                                        .desired_width(120.0)
+                                        .hint_text(s.hint_optional_ms),
+                                );
+                                ui.end_row();
+
+                                if edit.base_kind == "dns" {
+                                    ui.label(s.field_expect_ip);
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.expect_ip)
+                                            .desired_width(215.0)
+                                            .hint_text("1.2.3.4, 2001:db8::1"),
+                                    );
+                                    ui.end_row();
+                                }
+
+                                if edit.base_kind == "http" || edit.base_kind == "https" {
+                                    ui.label(s.field_expect_status);
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.expect_status_str)
+                                            .desired_width(120.0)
+                                            .hint_text("2xx / 3xx"),
+                                    );
+                                    ui.end_row();
+
+                                    ui.label(s.field_expect_text);
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.expect_text)
+                                            .desired_width(215.0)
+                                            .hint_text(s.hint_optional_ms),
+                                    );
+                                    ui.end_row();
+
+                                    ui.label(s.field_detail_prefix);
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.detail_prefix)
+                                            .desired_width(215.0)
+                                            .hint_text("fail="),
+                                    );
+                                    ui.end_row();
+
+                                    if edit.base_kind == "https"
+                                        || edit.host.trim().starts_with("https://")
+                                    {
+                                        ui.label(s.field_cert_warn_days);
+                                        ui.add(
+                                            egui::TextEdit::singleline(
+                                                &mut edit.cert_warn_days_str,
+                                            )
+                                            .desired_width(120.0)
+                                            .hint_text(s.hint_optional_ms),
+                                        );
+                                        ui.end_row();
+                                    }
+                                }
+
+                                if edit.base_kind == "udp" {
+                                    ui.label(s.field_payload_hex);
+                                    ui.vertical(|ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut edit.payload_hex)
+                                                .desired_width(215.0)
+                                                .hint_text(s.hint_payload_hex),
+                                        );
+                                        ui.small(s.note_udp_silent);
+                                    });
+                                    ui.end_row();
                                 }
                             });
-                        ui.end_row();
 
-                        ui.label(s.field_port);
-                        ui.vertical(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut edit.port_str)
-                                    .desired_width(120.0)
-                                    .hint_text(s.hint_port_auto),
-                            );
-                            ui.small(edit.default_port_hint(lang));
-                        });
-                        ui.end_row();
+                        ui.add_space(4.0);
+                        ui.checkbox(&mut edit.optional, s.check_optional);
+                        ui.checkbox(&mut edit.notify, s.check_notify);
 
-                        ui.label(s.field_timeout);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut edit.timeout_str)
-                                .desired_width(120.0)
-                                .hint_text("2000"),
-                        );
-                        ui.end_row();
-
-                        ui.label(s.field_host_interval);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut edit.interval_str)
-                                .desired_width(120.0)
-                                .hint_text(s.hint_interval_global),
-                        );
-                        ui.end_row();
-
-                        ui.label(s.field_fail_threshold);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut edit.fail_threshold_str)
-                                .desired_width(120.0)
-                                .hint_text(s.hint_default_1),
-                        );
-                        ui.end_row();
-
-                        ui.label(s.field_warn_ms);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut edit.warn_ms_str)
-                                .desired_width(120.0)
-                                .hint_text(s.hint_optional_ms),
-                        );
-                        ui.end_row();
-
-                        if edit.base_kind == "http" || edit.base_kind == "https" {
-                            ui.label(s.field_expect_status);
-                            ui.add(
-                                egui::TextEdit::singleline(&mut edit.expect_status_str)
-                                    .desired_width(120.0)
-                                    .hint_text("2xx / 3xx"),
-                            );
-                            ui.end_row();
-
-                            ui.label(s.field_expect_text);
-                            ui.add(
-                                egui::TextEdit::singleline(&mut edit.expect_text)
-                                    .desired_width(210.0)
-                                    .hint_text(s.hint_optional_ms),
-                            );
-                            ui.end_row();
+                        if let Some(err) = &edit.error_msg {
+                            ui.colored_label(Color32::from_rgb(0xFF, 0x6B, 0x6B), err);
                         }
                     });
 
-                ui.add_space(4.0);
-                ui.checkbox(&mut edit.optional, s.check_optional);
-                ui.checkbox(&mut edit.notify, s.check_notify);
-
-                if let Some(err) = &edit.error_msg {
-                    ui.colored_label(Color32::from_rgb(0xFF, 0x6B, 0x6B), err);
-                }
-
-                ui.add_space(6.0);
                 ui.separator();
 
                 ui.horizontal(|ui| {
@@ -403,6 +461,9 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
             Some(p)
         }
     };
+    if edit.base_kind == "udp" && port.is_none() {
+        return Err(s.err_invalid_port.to_string());
+    }
 
     let timeout_trim = edit.timeout_str.trim();
     let timeout_ms = if timeout_trim.is_empty() {
@@ -486,6 +547,65 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         }
     };
 
+    let detail_prefix = if !is_http {
+        None
+    } else {
+        let dp = edit.detail_prefix.trim_matches(['\r', '\n']);
+        if dp.trim().is_empty() {
+            None
+        } else {
+            Some(dp.to_string())
+        }
+    };
+
+    let is_https = edit.base_kind == "https" || (is_http && host.starts_with("https://"));
+    let cert_warn_days = if !is_https {
+        None
+    } else {
+        let cw_trim = edit.cert_warn_days_str.trim();
+        if cw_trim.is_empty() {
+            None
+        } else {
+            let v = cw_trim
+                .parse::<u32>()
+                .map_err(|_| s.err_invalid_cert_days.to_string())?;
+            if v == 0 {
+                return Err(s.err_invalid_cert_days.to_string());
+            }
+            Some(v)
+        }
+    };
+
+    let expect_ip = if edit.base_kind != "dns" {
+        None
+    } else {
+        let ip_trim = edit.expect_ip.trim();
+        if ip_trim.is_empty() {
+            None
+        } else {
+            let parsed = crate::checks::dns::parse_expected_ips(ip_trim)
+                .map_err(|_| s.err_invalid_expect_ip.to_string())?;
+            if parsed.is_empty() {
+                None
+            } else {
+                Some(ip_trim.to_string())
+            }
+        }
+    };
+
+    let payload_hex = if edit.base_kind != "udp" {
+        None
+    } else {
+        let hex_trim = edit.payload_hex.trim();
+        if hex_trim.is_empty() {
+            None
+        } else {
+            crate::checks::udp::decode_payload_hex(Some(hex_trim))
+                .map_err(|_| s.err_invalid_payload_hex.to_string())?;
+            Some(hex_trim.to_string())
+        }
+    };
+
     let kind = if edit.optional {
         format!("{}_optional", edit.base_kind)
     } else {
@@ -505,7 +625,10 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         warn_ms,
         expect_status,
         expect_text,
-        ..Default::default()
+        expect_ip,
+        cert_warn_days,
+        detail_prefix,
+        payload_hex,
     })
 }
 
@@ -537,7 +660,11 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, new_chk: CheckConfig) 
         || old_chk.base_kind() != new_chk.base_kind()
         || old_chk.effective_port() != new_chk.effective_port()
         || old_chk.expect_status != new_chk.expect_status
-        || old_chk.expect_text != new_chk.expect_text;
+        || old_chk.expect_text != new_chk.expect_text
+        || old_chk.expect_ip != new_chk.expect_ip
+        || old_chk.cert_warn_days != new_chk.cert_warn_days
+        || old_chk.detail_prefix != new_chk.detail_prefix
+        || old_chk.payload_hex != new_chk.payload_hex;
 
     if dest_idx == edit.section_idx {
         state.config.sections[edit.section_idx].checks[edit.check_idx] = new_chk.clone();
@@ -591,4 +718,55 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, new_chk: CheckConfig) 
 
 fn ch_reset_opt(st: &mut CheckState) {
     st.last_ok_at = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_updated_config_validates_dns_https_and_udp_fields() {
+        let mut dns_edit = EditHostState::new_in_section(0);
+        dns_edit.name = "HDF DNS".into();
+        dns_edit.host = "debian.386dx40.net".into();
+        dns_edit.base_kind = "dns".into();
+        dns_edit.expect_ip = "bad-ip".into();
+        assert!(build_updated_config(&dns_edit, Language::En).is_err());
+
+        dns_edit.expect_ip = "179.254.146.230, 2001:db8::1".into();
+        let dns_cfg = build_updated_config(&dns_edit, Language::En).unwrap();
+        assert_eq!(
+            dns_cfg.expect_ip.as_deref(),
+            Some("179.254.146.230, 2001:db8::1")
+        );
+
+        let mut https_edit = EditHostState::new_in_section(0);
+        https_edit.name = "Health".into();
+        https_edit.host = "https://example.net/health.txt".into();
+        https_edit.base_kind = "https".into();
+        https_edit.expect_text = "status=OK".into();
+        https_edit.detail_prefix = "fail=".into();
+        https_edit.cert_warn_days_str = "14".into();
+        let https_cfg = build_updated_config(&https_edit, Language::En).unwrap();
+        assert_eq!(https_cfg.detail_prefix.as_deref(), Some("fail="));
+        assert_eq!(https_cfg.cert_warn_days, Some(14));
+
+        let mut udp_edit = EditHostState::new_in_section(0);
+        udp_edit.name = "UDP Probe".into();
+        udp_edit.host = "1.1.1.1".into();
+        udp_edit.base_kind = "udp".into();
+        udp_edit.optional = true;
+        // Missing port must fail for UDP
+        assert!(build_updated_config(&udp_edit, Language::Hr).is_err());
+
+        udp_edit.port_str = "53".into();
+        udp_edit.payload_hex = "odd".into();
+        assert!(build_updated_config(&udp_edit, Language::Ru).is_err());
+
+        udp_edit.payload_hex = "00 01".into();
+        let udp_cfg = build_updated_config(&udp_edit, Language::Ru).unwrap();
+        assert_eq!(udp_cfg.kind, "udp_optional");
+        assert_eq!(udp_cfg.port, Some(53));
+        assert_eq!(udp_cfg.payload_hex.as_deref(), Some("00 01"));
+    }
 }

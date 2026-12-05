@@ -91,16 +91,31 @@ fn build_content(
                     }
                 })
                 .unwrap_or_else(|| "OK".into());
+            let mut status_line = format!("{} ({})", s.tt_status_online, ms_str);
+            if check.is_cert_expiring_soon() {
+                if let Some(days) = res.cert_days_left {
+                    let cert_msg = s.tt_cert_expires_in.replacen("{}", &days.to_string(), 1);
+                    status_line.push_str(" • ");
+                    status_line.push_str(&cert_msg);
+                }
+            }
+            let status_rgb = if check.has_warning() {
+                if is_dark {
+                    (0xFF, 0xD2, 0x28)
+                } else {
+                    (0xB4, 0x53, 0x09)
+                }
+            } else if is_dark {
+                (0x4E, 0xE0, 0x58)
+            } else {
+                (0x15, 0x80, 0x3D)
+            };
             TooltipContent {
                 title_line,
                 optional_tag,
                 target_line,
-                status_line: format!("{} ({})", s.tt_status_online, ms_str),
-                status_rgb: if is_dark {
-                    (0x4E, 0xE0, 0x58)
-                } else {
-                    (0x15, 0x80, 0x3D)
-                },
+                status_line,
+                status_rgb,
                 error_line: None,
                 stats_line: Some(format!(
                     "{}: {}",
@@ -757,4 +772,49 @@ pub fn show(
 pub fn hide() {
     #[cfg(target_os = "windows")]
     win::hide();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::CheckConfig;
+    use crate::state::CheckResult;
+    use chrono::Local;
+
+    fn dummy_windows() -> UptimeWindows {
+        UptimeWindows {
+            day: WindowUptime { ok: 1, total: 1 },
+            week: WindowUptime { ok: 1, total: 1 },
+            month: WindowUptime { ok: 1, total: 1 },
+        }
+    }
+
+    #[test]
+    fn tooltip_shows_cert_expiry_warning_and_colour_when_below_threshold() {
+        let cfg = CheckConfig {
+            name: "TLS Check".into(),
+            host: "https://debian.386dx40.net/".into(),
+            kind: "https".into(),
+            cert_warn_days: Some(14),
+            ..Default::default()
+        };
+        let mut st = CheckState::new(cfg);
+        st.result = Some(CheckResult {
+            ok: true,
+            latency_ms: Some(42),
+            cert_days_left: Some(9),
+            error: None,
+            timestamp: Local::now(),
+        });
+
+        let tip_en = build_content(&st, dummy_windows(), Language::En, true);
+        assert!(tip_en.status_line.contains("cert expires in 9 d"));
+        assert_eq!(tip_en.status_rgb, (0xFF, 0xD2, 0x28));
+
+        // Healthy cert above threshold stays green without warning suffix
+        st.result.as_mut().unwrap().cert_days_left = Some(30);
+        let healthy = build_content(&st, dummy_windows(), Language::En, true);
+        assert!(!healthy.status_line.contains("cert expires in"));
+        assert_eq!(healthy.status_rgb, (0x4E, 0xE0, 0x58));
+    }
 }

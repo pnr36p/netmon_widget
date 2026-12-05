@@ -9,23 +9,34 @@ pub const CONFIG_HELP_HEADER_RU: &str = "\
 # Доступные типы сенсоров (поле type):
 #   ping          — ICMP Ping
 #   tcp           — проверка подключения к TCP-порту (по умолчанию 80)
+#   udp           — UDP-датаграмма с ожиданием ответа (только для отвечающих
+#                   сервисов: DNS, QUIC, игровые серверы; НЕ подходит для
+#                   тихих UDP-протоколов вроде WireGuard/AmneziaWG, Hysteria2)
 #   http / https  — HTTP/HTTPS GET (ожидает ответ 2xx/3xx; порты 80 / 443)
 #   dns           — живой DNS-запрос (к DNS-серверу по IP:53 или резолв домена)
 #
 # Некритичные сенсоры (при отключении показывают жёлтый минус вместо красного
 # крестика и НЕ переводят иконку в трее в состояние сбоя):
-#   ping_optional, tcp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
 #   (либо добавьте optional = true к любому обычному типу)
 #
 # Поля элемента [[sections.checks]]:
-#   name         — отображаемое название
-#   host         — IP-адрес или доменное имя
-#   type         — тип сенсора (см. выше)
-#   port         — [опционально] порт (для tcp/http/https/dns; для ping не нужен)
-#   timeout_ms   — [опционально] таймаут в мс (по умолчанию 3000)
-#   interval_sec — [опционально] собственный интервал опроса в сек (по умолч. общий)
-#   optional     — [опционально] true = некритичный узел (по умолчанию false)
-#   notify       — [опционально] true = всплывающие оповещения при сбое/восстановлении (по умолч. false)
+#   name            — отображаемое название
+#   host            — IP-адрес, доменное имя или URL
+#   type            — тип сенсора (см. выше)
+#   port            — [опционально] порт (обязателен для udp; авто для tcp/http/https/dns)
+#   timeout_ms      — [опционально] таймаут в мс (по умолчанию 3000)
+#   interval_sec    — [опционально] собственный интервал опроса в сек (по умолч. общий)
+#   fail_threshold  — [опционально] сбоев подряд до ошибки (по умолчанию 1)
+#   warn_ms         — [опционально] порог предупреждения по задержке в мс
+#   expect_status   — [опционально, http/https] ожидаемый HTTP-код (100..599)
+#   expect_text     — [опционально, http/https] обязательная подстрока в теле ответа
+#   detail_prefix   — [опционально, http/https] префикс строки из тела для причины сбоя
+#   cert_warn_days  — [опционально, https] предупреждение за N дней до истечения сертификата
+#   expect_ip       — [опционально, dns] ожидаемые IPv4/IPv6 через запятую
+#   payload_hex     — [опционально, udp] hex-строка отправляемой датаграммы (пусто = 0 байт)
+#   optional        — [опционально] true = некритичный узел (по умолчанию false)
+#   notify          — [опционально] true = всплывающие оповещения при сбое/восстановлении
 # ============================================================================
 
 ";
@@ -37,23 +48,35 @@ pub const CONFIG_HELP_HEADER_EN: &str = "\
 # Available sensor types (field `type`):
 #   ping          — ICMP Ping
 #   tcp           — TCP port connect check (default port 80)
+#   udp           — UDP probe awaiting any reply datagram (only for replying
+#                   services like DNS, QUIC version negotiation, game servers;
+#                   silent UDP services like WireGuard/AmneziaWG or Hysteria2
+#                   with obfuscation CANNOT be probed this way)
 #   http / https  — HTTP/HTTPS GET (expects 2xx/3xx; default ports 80 / 443)
 #   dns           — live DNS query (UDP query to DNS server IP:53 or domain)
 #
 # Non-critical sensors (show yellow minus instead of red cross when offline
 # and do NOT mark the system tray icon as error):
-#   ping_optional, tcp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
 #   (or add optional = true to any regular sensor type)
 #
 # Fields in [[sections.checks]]:
-#   name         — display name
-#   host         — IP address or domain name
-#   type         — sensor type (see above)
-#   port         — [optional] port (for tcp/http/https/dns; unused by ping)
-#   timeout_ms   — [optional] timeout in ms (default 3000)
-#   interval_sec — [optional] custom poll interval in sec (default: global)
-#   optional     — [optional] true = non-critical host (default false)
-#   notify       — [optional] true = popup notifications on status change (default false)
+#   name            — display name
+#   host            — IP address, domain name, or URL
+#   type            — sensor type (see above)
+#   port            — [optional] port (required for udp; auto for tcp/http/https/dns)
+#   timeout_ms      — [optional] timeout in ms (default 3000)
+#   interval_sec    — [optional] custom poll interval in sec (default: global)
+#   fail_threshold  — [optional] consecutive failures before marking offline (default 1)
+#   warn_ms         — [optional] latency warning threshold in ms
+#   expect_status   — [optional, http/https] exact HTTP status code (100..599)
+#   expect_text     — [optional, http/https] required substring in response body
+#   detail_prefix   — [optional, http/https] body line prefix appended on failure
+#   cert_warn_days  — [optional, https] warn when TLS leaf cert expires in < N days
+#   expect_ip       — [optional, dns] comma-separated expected IPv4/IPv6 addresses
+#   payload_hex     — [optional, udp] hex datagram payload (default empty)
+#   optional        — [optional] true = non-critical host (default false)
+#   notify          — [optional] true = popup notifications on status change (default false)
 # ============================================================================
 
 ";
@@ -65,23 +88,35 @@ pub const CONFIG_HELP_HEADER_HR: &str = "\
 # Dostupne vrste senzora (polje type):
 #   ping          — ICMP Ping
 #   tcp           — provjera povezivanja na TCP port (zadani port 80)
+#   udp           — UDP upit koji čeka bilo kakav odgovor (samo za servise koji
+#                   odgovaraju poput DNS-a, QUIC-a, poslužitelja igara; tihi UDP
+#                   servisi poput WireGuard/AmneziaWG ili Hysteria2 NE mogu se
+#                   ovako provjeravati)
 #   http / https  — HTTP/HTTPS GET (očekuje odgovor 2xx/3xx; zadani portovi 80 / 443)
 #   dns           — UDP DNS upit prema DNS poslužitelju (IP:53) ili razrješavanje domene
 #
 # Nekritični senzori (pri nedostupnosti prikazuju žuti minus umjesto crvenog
 # križića i NE označavaju ikonu u trayu kao grešku):
-#   ping_optional, tcp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
 #   (ili dodajte optional = true bilo kojem standardnom tipu)
 #
 # Polja stavke [[sections.checks]]:
-#   name         — prikazani naziv
-#   host         — IP adresa ili naziv domene
-#   type         — vrsta senzora (vidi gore)
-#   port         — [neobvezno] port (za tcp/http/https/dns; ping ga ne koristi)
-#   timeout_ms   — [neobvezno] istek vremena u ms (zadano 3000)
-#   interval_sec — [neobvezno] vlastiti interval provjere u sek (zadano: opći)
-#   optional     — [neobvezno] true = nekritični čvor (zadano false)
-#   notify       — [neobvezno] true = skočne obavijesti pri promjeni stanja (zadano false)
+#   name            — prikazani naziv
+#   host            — IP adresa, domena ili URL
+#   type            — vrsta senzora (vidi gore)
+#   port            — [neobvezno] port (obvezan za udp; automatski za tcp/http/https/dns)
+#   timeout_ms      — [neobvezno] istek vremena u ms (zadano 3000)
+#   interval_sec    — [neobvezno] vlastiti interval provjere u sek (zadano: opći)
+#   fail_threshold  — [neobvezno] uzastopni padovi prije greške (zadano 1)
+#   warn_ms         — [neobvezno] prag upozorenja kašnjenja u ms
+#   expect_status   — [neobvezno, http/https] očekivani HTTP kod (100..599)
+#   expect_text     — [neobvezno, http/https] obvezni podniz u tijelu odgovora
+#   detail_prefix   — [neobvezno, http/https] prefiks retka tijela za detalj pada
+#   cert_warn_days  — [neobvezno, https] upozorenje kad TLS certifikat istječe za < N dana
+#   expect_ip       — [neobvezno, dns] očekivane IPv4/IPv6 adrese odvojene zarezom
+#   payload_hex     — [neobvezno, udp] hex sadržaj UDP datagrama (zadano prazno)
+#   optional        — [neobvezno] true = nekritični čvor (zadano false)
+#   notify          — [neobvezno] true = skočne obavijesti pri promjeni stanja (zadano false)
 # ============================================================================
 
 ";

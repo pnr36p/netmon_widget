@@ -4,23 +4,35 @@
 # Available sensor types (field `type`):
 #   ping          — ICMP Ping
 #   tcp           — TCP port connect check (default port 80)
+#   udp           — UDP probe awaiting any reply datagram (only for replying
+#                   services like DNS, QUIC version negotiation, game servers;
+#                   silent UDP services like WireGuard/AmneziaWG or Hysteria2
+#                   with obfuscation CANNOT be probed this way)
 #   http / https  — HTTP/HTTPS GET (expects 2xx/3xx; default ports 80 / 443)
 #   dns           — live DNS query (UDP query to DNS server IP:53 or domain)
 #
 # Non-critical sensors (show yellow minus instead of red cross when offline
 # and do NOT mark the system tray icon as error):
-#   ping_optional, tcp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
 #   (or add optional = true to any regular sensor type)
 #
 # Fields in [[sections.checks]]:
-#   name         — display name
-#   host         — IP address or domain name
-#   type         — sensor type (see above)
-#   port         — [optional] port (for tcp/http/https/dns; unused by ping)
-#   timeout_ms   — [optional] timeout in ms (default 3000)
-#   interval_sec — [optional] custom poll interval in sec (default: global)
-#   optional     — [optional] true = non-critical host (default false)
-#   notify       — [optional] true = popup notifications on status change (default false)
+#   name            — display name
+#   host            — IP address, domain name, or URL
+#   type            — sensor type (see above)
+#   port            — [optional] port (required for udp; auto for tcp/http/https/dns)
+#   timeout_ms      — [optional] timeout in ms (default 3000)
+#   interval_sec    — [optional] custom poll interval in sec (default: global)
+#   fail_threshold  — [optional] consecutive failures before marking offline (default 1)
+#   warn_ms         — [optional] latency warning threshold in ms
+#   expect_status   — [optional, http/https] exact HTTP status code (100..599)
+#   expect_text     — [optional, http/https] required substring in response body
+#   detail_prefix   — [optional, http/https] body line prefix appended on failure
+#   cert_warn_days  — [optional, https] warn when TLS leaf cert expires in < N days
+#   expect_ip       — [optional, dns] comma-separated expected IPv4/IPv6 addresses
+#   payload_hex     — [optional, udp] hex datagram payload (default empty)
+#   optional        — [optional] true = non-critical host (default false)
+#   notify          — [optional] true = popup notifications on status change (default false)
 # ============================================================================
 
 interval_sec = 5

@@ -80,6 +80,10 @@ pub struct EditHostState {
     pub warn_ms_str: String,
     pub expect_status_str: String,
     pub expect_text: String,
+    pub detail_prefix: String,
+    pub cert_warn_days_str: String,
+    pub expect_ip: String,
+    pub payload_hex: String,
     pub error_msg: Option<String>,
 }
 
@@ -118,6 +122,14 @@ impl EditHostState {
                 .map(|v| v.to_string())
                 .unwrap_or_default(),
             expect_text: check.config.expect_text.clone().unwrap_or_default(),
+            detail_prefix: check.config.detail_prefix.clone().unwrap_or_default(),
+            cert_warn_days_str: check
+                .config
+                .cert_warn_days
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
+            expect_ip: check.config.expect_ip.clone().unwrap_or_default(),
+            payload_hex: check.config.payload_hex.clone().unwrap_or_default(),
             error_msg: None,
         }
     }
@@ -147,6 +159,10 @@ impl EditHostState {
             warn_ms_str: String::new(),
             expect_status_str: String::new(),
             expect_text: String::new(),
+            detail_prefix: String::new(),
+            cert_warn_days_str: String::new(),
+            expect_ip: String::new(),
+            payload_hex: String::new(),
             error_msg: None,
         }
     }
@@ -157,6 +173,7 @@ impl EditHostState {
             "https" => s.hint_port_443,
             "http" | "tcp" => s.hint_port_80,
             "dns" => s.hint_port_53,
+            "udp" => s.hint_port_required,
             _ => s.hint_port_none,
         }
     }
@@ -486,7 +503,7 @@ impl AppState {
         if self.editing_check.is_none() && self.editing_group.is_none() {
             self.edit_open_pos = crate::monitor::place_child_near_main(
                 self.main_outer_rect,
-                eframe::egui::Vec2::new(360.0, 435.0),
+                eframe::egui::Vec2::new(385.0, 585.0),
                 self.config.edit_window_pos,
             );
         }

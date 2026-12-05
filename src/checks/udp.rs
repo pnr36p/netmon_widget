@@ -38,7 +38,7 @@ pub fn decode_payload_hex(raw: Option<&str>) -> Result<Vec<u8>, String> {
     if digits.is_empty() {
         return Ok(Vec::new());
     }
-    if !digits.len().is_multiple_of(2) {
+    if (digits.len() & 1) != 0 {
         return Err("invalid payload_hex: odd number of hex digits".to_string());
     }
     let byte_len = digits.len() / 2;

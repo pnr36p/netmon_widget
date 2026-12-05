@@ -8,13 +8,14 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 
 ## Mogućnosti
 
-- **5 vrsta senzora:**
+- **6 vrsta senzora:**
   - `ping` — nativni ICMP Echo putem Win32 `IcmpSendEcho` (bez pokretanja vanjskih procesa)
   - `tcp` — provjera TCP povezivanja na port (zadani port `80`)
-  - `http` / `https` — HTTP/HTTPS GET (očekuje `2xx`/`3xx`, zadani portovi `80`/`443`; opcionalna provjera točnog koda `expect_status` i teksta `expect_text`)
-  - `dns` — izravan UDP DNS upit prema DNS poslužitelju ili razrješavanje domene (zadani port `53`)
+  - `udp` — šalje `payload_hex` (zadano prazan datagram) na `host:port` i uspijeva ako stigne bilo kakav UDP datagram prije `timeout_ms`. **Važno:** tihi UDP servisi (poput WireGuard / AmneziaWG ili Hysteria2 s obfuskacijom) ne odgovaraju na neautentificirane pakete i **ne mogu** se provjeravati na ovaj način; `udp` je namijenjen samo servisima koji vraćaju odgovor (DNS, QUIC pregovaranje verzije, poslužitelji igara itd.).
+  - `http` / `https` — HTTP/HTTPS GET (očekuje `2xx`/`3xx`, zadani portovi `80`/`443`; opcionalna provjera `expect_status`, `expect_text`, `detail_prefix` za prikaz prvog odgovarajućeg retka pogreške do 160 znakova te `cert_warn_days` za upozorenje kada TLS certifikat istječe za manje od `N` dana)
+  - `dns` — izravan UDP DNS upit prema DNS poslužitelju ili razrješavanje domene (zadani port `53`), uz opcionalni `expect_ip` (IPv4/IPv6 adrese odvojene zarezom)
 - **Nekritični čvorovi (`optional`):**
-  - Koristite vrste `*_optional` (`ping_optional`, `tcp_optional`, `http_optional`, `https_optional`, `dns_optional`) ili `optional = true`.
+  - Koristite vrste `*_optional` (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`) ili `optional = true`.
   - Kada nisu dostupni, prikazuju **žuti minus** umjesto crvenog križića i **ne označavaju** ikonu u trayu kao grešku (idealno za pisače, prijenosna računala itd.).
 - **Otpornost na kratke prekide i upozorenje na kašnjenje:**
   - `fail_threshold` — broj uzastopnih neuspjeha prije označavanja čvora nedostupnim i slanja obavijesti.
@@ -113,6 +114,7 @@ name = "GitHub HTTPS"
 host = "github.com"
 type = "https"       # zadani port: 443
 interval_sec = 15    # neobvezno: vlastiti interval provjere (sek)
+cert_warn_days = 14  # neobvezno: žuto upozorenje ako TLS certifikat istječe za < 14 dana
 ```
 
 > **Napomena o privatnosti:** `netmon_widget.toml`, `Network.csv` i `netmon_history.dat` isključeni su putem [`.gitignore`](.gitignore) kako osobni hostovi i IP adrese nikad ne bi bili poslani u repozitorij.
