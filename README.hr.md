@@ -4,7 +4,7 @@
 
 Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **Network Monitor Gadgetom** (Windows 7) autora Sama Tuckera. Izrađen u Rustu pomoću `eframe` / `egui` i nativnog Win32 API-ja (ikona u sustavnoj traci, skočne obavijesti, plutajući opis, nativni tamni/svijetli kontekstni izbornik).
 
-![Pregled sučelja — tamna/svijetla tema, plutajući opis i kontekstni izbornik](docs/screenshots/widget-overview.png)
+![Pregled sučelja — teme, plutajući opis i kontekstni izbornik](docs/screenshots/widget-overview-hr.png)
 
 ## Mogućnosti
 
@@ -21,9 +21,9 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
   - `fail_threshold` — broj uzastopnih neuspjeha prije označavanja čvora nedostupnim i slanja obavijesti.
   - `warn_ms` — prag kašnjenja (ms) iznad kojeg se uspješna provjera označava žutim upozorenjem.
   - Opcionalni kompaktni prikaz kašnjenja (`ms`) izravno u popisu čvorova.
-- **Teme izgleda (`System` / `Dark` / `Light`):**
-  - Zadano prati Windows temu (`AppsUseLightTheme`).
-  - Dosljedno se primjenjuje na glavni widget, prozore postavki i uređivanja, plutajući opis i nativni kontekstni izbornik.
+- **Teme boja:** 13 ugrađenih tema — prema sustavu (prati svijetlu/tamnu temu Windowsa), klasična tamna/svijetla, teme u stilu VS Codea: Dark Modern, Light Modern, Dark+, Light+, Monokai, Solarized Dark/Light, Tomorrow Night Blue, High Contrast te Nord — plus vlastite teme iz mape `themes/` (izvorni TOML ili bilo koja base16/base24 shema). Pogledajte [Teme boja](#teme-boja).
+  - Dosljedno se primjenjuju na glavni widget, prozore postavki i uređivanja (uključujući naslovnu traku), plutajući opis i nativni owner-drawn kontekstni izbornik.
+  - Boje teksta s kontrastom ispod WCAG AA automatski se korigiraju, pa i palete niskog kontrasta ostaju čitljive.
 - **Plutajući opis i povijest dostupnosti:**
   - Prikazuje se u zasebnom Win32 prozoru pa ga uska širina widgeta nikad ne odsijeca.
   - Prikazuje cilj, trenutno stanje, kašnjenje (ms), vrijeme provjere te postotak dostupnosti za **Sesiju**, **Dan**, **Tjedan** i **Mjesec** (sprema se u `netmon_history.dat`).
@@ -45,7 +45,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
   - **Pokretanje sa sustavom Windows** (`HKCU\...\Run` vezan uz putanju izvršne datoteke), što omogućuje pokretanje više neovisnih instanci iz zasebnih mapa.
   - Automatsko ponovno učitavanje `netmon_widget.toml` pri vanjskom uređivanju te uvoz/izvoz `Network.csv` (uključujući kodiranje Windows-1251).
 
-![Dijalozi postavki i uređivanja čvora](docs/screenshots/widget-dialogs.png)
+![Dijalozi postavki i uređivanja čvora](docs/screenshots/widget-dialogs-hr.png)
 
 ## Početak rada
 
@@ -84,6 +84,8 @@ opacity = 0.88
 always_on_top = true
 language = "hr"      # "ru" | "en" | "hr"
 theme = "system"     # "system" | "dark" | "light"
+                     # "dark-modern" | "light-modern" | "dark-plus" | "light-plus" | "monokai" | "solarized-dark" | "solarized-light" | "tomorrow-night-blue" | "high-contrast" | "nord"
+                     # ili naziv datoteke vlastite teme iz themes/, npr. "gruvbox-dark"
 size = "xs"          # "xs" | "s" | "m" | "l" | "xl"
 
 [[sections]]
@@ -118,6 +120,57 @@ cert_warn_days = 14  # neobvezno: žuto upozorenje ako TLS certifikat istječe z
 ```
 
 > **Napomena o privatnosti:** `netmon_widget.toml`, `Network.csv` i `netmon_history.dat` isključeni su putem [`.gitignore`](.gitignore) kako osobni hostovi i IP adrese nikad ne bi bili poslani u repozitorij.
+
+## Teme boja
+
+![Ugrađene teme boja](docs/screenshots/themes-gallery.png)
+
+Temu odaberite u **Postavke → Tema** ili parametrom `theme` u `netmon_widget.toml`:
+
+| `theme` | Tema |
+|---|---|
+| `system` | Klasična tamna ili svijetla, prema Windowsu |
+| `dark` / `light` | Klasična tamna / svijetla (izgled Windows 7 gadgeta) |
+| `dark-modern` / `light-modern` | Dark Modern / Light Modern (zadane u VS Codeu) |
+| `dark-plus` / `light-plus` | Dark+ / Light+ |
+| `monokai` | Monokai |
+| `solarized-dark` / `solarized-light` | Solarized Dark / Solarized Light |
+| `tomorrow-night-blue` | Tomorrow Night Blue |
+| `high-contrast` | High Contrast |
+| `nord` | Nord |
+
+### Vlastite teme
+
+Datoteke tema stavite u mapu `themes/` pokraj `netmon_widget.toml` (gumb **Postavke → Otvori mapu s temama** stvara je i otvara). Pojavit će se na popisu **Postavke → Tema** ispod ugrađenih. ID teme je naziv datoteke bez nastavka: `themes/gruvbox-dark.yaml` → `theme = "gruvbox-dark"`. Mapa se ponovno čita pri pokretanju, pri otvaranju postavki i pri automatskom ponovnom učitavanju `netmon_widget.toml`. Greške u datotekama (nepoznat ključ, neispravna boja, nedostaje osnovna boja) prikazuju se u postavkama ispod odabira teme. U `themes/` se nalaze dva primjera: `gruvbox-dark.yaml` i `nord-aurora.toml`.
+
+**base16 / base24 sheme.** U `themes/` stavite bilo koju `.yaml` shemu iz [tinted-theming/schemes](https://github.com/tinted-theming/schemes): stotine gotovih paleta, uključujući Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night i One Dark. Podržani su i trenutni (`palette:`) i stari ravni (`scheme:` / `base00:`) format. Preslikavanje: `base00` pozadina, `base01` skočni prozori i kontrole, `base02` odabir, `base03` obrubi, `base04` sporedni tekst, `base05` tekst, `base06` naslovi, `base0D` naglasak i zaglavlja sekcija, `base0B` / `base0A` / `base08` — dostupan / upozorenje / nedostupan.
+
+**Izvorni TOML format.** Polazi od ugrađene teme i nadjačava bilo koji podskup boja:
+
+```toml
+# themes/nord-aurora.toml
+name = "Nord Aurora"   # naziv u postavkama; zadano je naziv datoteke
+extends = "nord"       # bilo koja ugrađena osim system/dark/light; zadano dark-modern
+# dark = true          # false = svijetle naslovne trake i kontrole (osnova light-modern)
+
+[colors]
+accent    = "#B48EAD"
+header_bg = "#B48EAD"
+header_fg = "#2E3440"
+```
+
+| Ključ | Gdje se koristi |
+|---|---|
+| `bg` | pozadina widgeta, kartice odjeljaka u postavkama |
+| `surface` | ploče dijaloga |
+| `popup` | opis, kontekstni izbornik, padajući popisi |
+| `control` | gumbi, padajući popisi, polja za unos, staze klizača |
+| `border` | obrubi widgeta i skočnih prozora, razdjelnici |
+| `fg` / `fg_strong` / `fg_muted` | tekst / naslovi / sporedni tekst i neaktivne ikone |
+| `accent` | naslov widgeta, poveznice, kvačice u izborniku |
+| `header_bg` / `header_fg` / `header_bg_hover` | zaglavlja sekcija i glavni gumb (boja pri prelasku izračunava se ako nije zadana) |
+| `hover` / `selection` | redak pod pokazivačem / redak koji se povlači i istaknuta stavka izbornika |
+| `ok` / `warn` / `err` | tekst statusa: dostupan / upozorenje / nedostupan |
 
 ## Licenca
 

@@ -39,7 +39,7 @@ interval_sec = 5
 opacity = 0.88
 always_on_top = true
 language = "ru"
-theme = "system"
+theme = "system"   # built-in id (see README) or a custom theme file name from themes/
 size = "xs"
 
 [[sections]]

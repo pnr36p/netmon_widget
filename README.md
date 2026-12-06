@@ -4,7 +4,7 @@
 
 A lightweight desktop network monitoring widget for Windows inspired by the classic Windows 7 **Network Monitor Gadget** by Sam Tucker. Built in Rust using `eframe` / `egui` and native Win32 APIs (system tray, balloon notifications, floating tooltip, owner-drawn dark/light context menu).
 
-![UI Overview — Dark/Light themes, floating tooltip, and context menu](docs/screenshots/widget-overview.png)
+![UI overview — themes, floating tooltip, and context menu](docs/screenshots/widget-overview.png)
 
 ## Features
 
@@ -17,9 +17,9 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 - **Non-critical hosts (`optional`):**
   - Use `*_optional` types (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`) or `optional = true`.
   - Displays a **yellow minus** instead of a red cross when offline and does **not** mark the system tray icon as failing (ideal for printers, laptops, etc.).
-- **System / Dark / Light themes:**
-  - Follows Windows light/dark personalization (`AppsUseLightTheme`) by default.
-  - Applies consistently across the main widget, Settings/Edit dialogs, floating tooltip, and owner-drawn Win32 popup menus.
+- **Color themes:** 13 built-in themes — System (follows Windows light/dark), Classic Dark/Light, VS Code-inspired Dark Modern, Light Modern, Dark+, Light+, Monokai, Solarized Dark/Light, Tomorrow Night Blue, High Contrast, and Nord — plus your own themes from the `themes/` folder (native TOML or any base16/base24 scheme). See [Color themes](#color-themes).
+  - Applies consistently across the main widget, Settings/Edit dialogs (including the window title bar), floating tooltip, and owner-drawn Win32 popup menus.
+  - Text colors that fall below WCAG AA contrast are nudged automatically, so low-contrast palettes stay readable.
 - **Floating tooltip & uptime history:**
   - Rendered in an independent Win32 popup window so it is never clipped by narrow widget widths.
   - Displays target, current status, latency (ms), last check time, plus **Session**, **Day**, **Week**, and **Month** uptime percentages (persisted in `netmon_history.dat`).
@@ -79,6 +79,8 @@ opacity = 0.88
 always_on_top = true
 language = "en"      # "ru" | "en" | "hr"
 theme = "system"     # "system" | "dark" | "light"
+                     # "dark-modern" | "light-modern" | "dark-plus" | "light-plus" | "monokai" | "solarized-dark" | "solarized-light" | "tomorrow-night-blue" | "high-contrast" | "nord"
+                     # or a custom theme file name from themes/, e.g. "gruvbox-dark"
 size = "xs"          # "xs" | "s" | "m" | "l" | "xl"
 
 [[sections]]
@@ -113,6 +115,57 @@ cert_warn_days = 14  # optional: yellow warning if leaf TLS cert expires in < 14
 ```
 
 > **Privacy note:** `netmon_widget.toml`, `Network.csv`, and `netmon_history.dat` are excluded via [`.gitignore`](.gitignore) so personal hosts and IP addresses are never committed.
+
+## Color themes
+
+![Built-in color themes](docs/screenshots/themes-gallery.png)
+
+Pick a theme in **Settings → Theme** or set `theme` in `netmon_widget.toml`:
+
+| `theme` | Theme |
+|---|---|
+| `system` | Classic Dark or Classic Light, following Windows |
+| `dark` / `light` | Classic Dark / Classic Light (Windows 7 gadget look) |
+| `dark-modern` / `light-modern` | Dark Modern / Light Modern (VS Code defaults) |
+| `dark-plus` / `light-plus` | Dark+ / Light+ |
+| `monokai` | Monokai |
+| `solarized-dark` / `solarized-light` | Solarized Dark / Solarized Light |
+| `tomorrow-night-blue` | Tomorrow Night Blue |
+| `high-contrast` | High Contrast |
+| `nord` | Nord |
+
+### Custom themes
+
+Put theme files into the `themes/` folder next to `netmon_widget.toml` (**Settings → Open themes folder** creates and opens it). They are listed in **Settings → Theme** below the built-in ones. The theme id is the file name without extension: `themes/gruvbox-dark.yaml` → `theme = "gruvbox-dark"`. The folder is re-read on startup, when Settings opens, and when `netmon_widget.toml` is hot-reloaded. File errors (unknown key, invalid color, missing base color) are shown in Settings under the theme selector. Two examples ship in `themes/`: `gruvbox-dark.yaml` and `nord-aurora.toml`.
+
+**base16 / base24 schemes.** Drop any `.yaml` scheme from [tinted-theming/schemes](https://github.com/tinted-theming/schemes) into `themes/`: hundreds of ready palettes, including Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, and One Dark. Both the current (`palette:`) and the legacy flat (`scheme:` / `base00:`) layouts work. Mapping: `base00` background, `base01` popups and controls, `base02` selection, `base03` borders, `base04` secondary text, `base05` text, `base06` titles, `base0D` accent and section headers, `base0B` / `base0A` / `base08` online / warning / offline.
+
+**Native TOML.** Start from a built-in theme and override any subset of colors:
+
+```toml
+# themes/nord-aurora.toml
+name = "Nord Aurora"   # shown in Settings; defaults to the file name
+extends = "nord"       # any built-in except system/dark/light; default: dark-modern
+# dark = true          # false = light title bars and controls (default base: light-modern)
+
+[colors]
+accent    = "#B48EAD"
+header_bg = "#B48EAD"
+header_fg = "#2E3440"
+```
+
+| Key | Used for |
+|---|---|
+| `bg` | widget body, section cards in Settings |
+| `surface` | dialog panels |
+| `popup` | tooltip, context menu, drop-down lists |
+| `control` | buttons, combo boxes, text fields, slider rails |
+| `border` | widget and popup borders, separators |
+| `fg` / `fg_strong` / `fg_muted` | text / titles / secondary text and idle icons |
+| `accent` | widget title, links, menu checkmarks |
+| `header_bg` / `header_fg` / `header_bg_hover` | section headers and the primary button (hover is derived when omitted) |
+| `hover` / `selection` | row hover / dragged row and menu highlight |
+| `ok` / `warn` / `err` | online / warning / offline status text |
 
 ## License
 
