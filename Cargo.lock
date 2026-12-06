@@ -1477,6 +1477,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui",
+ "ipconfig",
  "reqwest",
  "serde",
  "tokio",

@@ -19,6 +19,9 @@ trust-dns-resolver = "0.23"
 chrono = "0.4"
 untrusted = "0.9"
 
+[target.'cfg(windows)'.dependencies]
+ipconfig = "0.3"
+
 [profile.release]
 opt-level = "z"
 lto = "thin"
