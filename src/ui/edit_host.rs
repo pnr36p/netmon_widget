@@ -46,7 +46,15 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
     let mut builder = egui::ViewportBuilder::default()
         .with_title(title)
-        .with_inner_size([385.0, 585.0])
+        // Croatian and Russian labels are longer; keep the 215 px fields off the right edge.
+        .with_inner_size([
+            match lang {
+                Language::En => 385.0,
+                Language::Ru => 400.0,
+                Language::Hr => 430.0,
+            },
+            585.0,
+        ])
         .with_min_inner_size([350.0, 460.0])
         .with_resizable(true)
         .with_always_on_top();
