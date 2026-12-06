@@ -745,7 +745,7 @@ pub fn save_config(cfg: &AppConfig) {
                 disk_cfg.hide_taskbar = cfg.hide_taskbar;
                 disk_cfg.show_latency_in_list = cfg.show_latency_in_list;
                 disk_cfg.language = cfg.language;
-                disk_cfg.theme = cfg.theme;
+                disk_cfg.theme = cfg.theme.clone();
                 disk_cfg.size = cfg.size;
                 disk_cfg.custom_width = cfg.custom_width;
                 disk_cfg.custom_height = cfg.custom_height;

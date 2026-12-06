@@ -71,17 +71,15 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         .iter()
         .map(|sec| sec.name.clone())
         .collect();
-    let is_dark = state.config.theme.resolve_is_dark();
+    let theme = state.config.theme.resolve();
+    let visuals = theme.egui_visuals();
 
     ctx.show_viewport_immediate(
         ViewportId::from_hash_of("edit_host_dialog"),
         builder,
         |ctx, _class| {
-            ctx.set_visuals(if is_dark {
-                egui::Visuals::dark()
-            } else {
-                egui::Visuals::light()
-            });
+            crate::theme::sync_title_bar(ctx, &theme);
+            ctx.set_visuals(visuals.clone());
             track_edit_window_pos(ctx, state, applied_initial.is_some());
 
             if ctx.input(|i| i.viewport().close_requested()) {
@@ -358,17 +356,15 @@ pub fn draw_group(ctx: &egui::Context, state: &mut AppState) {
     }
 
     let mut keep_open = true;
-    let is_dark = state.config.theme.resolve_is_dark();
+    let theme = state.config.theme.resolve();
+    let visuals = theme.egui_visuals();
 
     ctx.show_viewport_immediate(
         ViewportId::from_hash_of("edit_group_dialog"),
         builder,
         |ctx, _class| {
-            ctx.set_visuals(if is_dark {
-                egui::Visuals::dark()
-            } else {
-                egui::Visuals::light()
-            });
+            crate::theme::sync_title_bar(ctx, &theme);
+            ctx.set_visuals(visuals.clone());
             track_edit_window_pos(ctx, state, applied_initial.is_some());
 
             if ctx.input(|i| i.viewport().close_requested()) {

@@ -3,7 +3,8 @@
 use crate::history::{UptimeWindows, WindowUptime};
 use crate::i18n::{tr, Language};
 use crate::state::CheckState;
-use eframe::egui::{Pos2, Rect};
+use crate::theme::PopupColors;
+use eframe::egui::{Color32, Pos2, Rect};
 
 #[derive(Debug, Clone, PartialEq)]
 struct TooltipContent {
@@ -11,7 +12,7 @@ struct TooltipContent {
     optional_tag: bool,
     target_line: String,
     status_line: String,
-    status_rgb: (u8, u8, u8),
+    status_color: Color32,
     error_line: Option<String>,
     stats_line: Option<String>,
     uptime_line: Option<String>,
@@ -29,7 +30,7 @@ fn build_content(
     check: &CheckState,
     windows: UptimeWindows,
     lang: Language,
-    is_dark: bool,
+    colors: &PopupColors,
 ) -> TooltipContent {
     let s = tr(lang);
     let optional_tag = check.config.is_optional();
@@ -99,23 +100,17 @@ fn build_content(
                     status_line.push_str(&cert_msg);
                 }
             }
-            let status_rgb = if check.has_warning() {
-                if is_dark {
-                    (0xFF, 0xD2, 0x28)
-                } else {
-                    (0xB4, 0x53, 0x09)
-                }
-            } else if is_dark {
-                (0x4E, 0xE0, 0x58)
+            let status_color = if check.has_warning() {
+                colors.warn
             } else {
-                (0x15, 0x80, 0x3D)
+                colors.ok
             };
             TooltipContent {
                 title_line,
                 optional_tag,
                 target_line,
                 status_line,
-                status_rgb,
+                status_color,
                 error_line: None,
                 stats_line: Some(format!(
                     "{}: {}",
@@ -126,24 +121,10 @@ fn build_content(
             }
         }
         Some(res) => {
-            let (status_line, status_rgb) = if optional_tag {
-                (
-                    s.tt_status_opt_down.to_string(),
-                    if is_dark {
-                        (0xFF, 0xD2, 0x28)
-                    } else {
-                        (0xB4, 0x53, 0x09)
-                    },
-                )
+            let (status_line, status_color) = if optional_tag {
+                (s.tt_status_opt_down.to_string(), colors.warn)
             } else {
-                (
-                    s.tt_status_offline.to_string(),
-                    if is_dark {
-                        (0xFF, 0x5A, 0x5A)
-                    } else {
-                        (0xDC, 0x26, 0x26)
-                    },
-                )
+                (s.tt_status_offline.to_string(), colors.crit)
             };
             let error_line = res
                 .error
@@ -161,7 +142,7 @@ fn build_content(
                 optional_tag,
                 target_line,
                 status_line,
-                status_rgb,
+                status_color,
                 error_line,
                 stats_line: Some(format!(
                     "{}: {}{}",
@@ -177,7 +158,7 @@ fn build_content(
             optional_tag,
             target_line,
             status_line: s.tt_status_pending.to_string(),
-            status_rgb: (0xAA, 0xB2, 0xBD),
+            status_color: colors.pending,
             error_line: None,
             stats_line: None,
             uptime_line,
@@ -339,10 +320,7 @@ mod win {
         ) -> HFONT;
     }
 
-    #[inline]
-    fn rgb(r: u8, g: u8, b: u8) -> DWORD {
-        (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
-    }
+    use crate::theme::colorref;
 
     fn encode_wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -353,7 +331,7 @@ mod win {
         visible: bool,
         content: Option<TooltipContent>,
         scale: f32,
-        is_dark: bool,
+        colors: PopupColors,
         last_rect: (i32, i32, i32, i32),
         last_anchor: (i32, i32, i32, i32),
     }
@@ -365,7 +343,7 @@ mod win {
                 visible: false,
                 content: None,
                 scale: 1.0,
-                is_dark: true,
+                colors: crate::theme::CLASSIC_DARK.popup,
                 last_rect: (0, 0, 0, 0),
                 last_anchor: (0, 0, 0, 0),
             })
@@ -484,34 +462,18 @@ mod win {
                 TIP.with(|cell| {
                     let st = cell.borrow();
                     let scale = st.scale;
-                    let is_dark = st.is_dark;
+                    let colors = st.colors;
                     let w = st.last_rect.2;
                     let h = st.last_rect.3;
 
-                    let (bg_c, border_c, title_c, target_c, err_opt_c, err_crit_c, stats_c, up_c) =
-                        if is_dark {
-                            (
-                                rgb(0x26, 0x26, 0x28),
-                                rgb(0x6E, 0x76, 0x82),
-                                rgb(0xFF, 0xFF, 0xFF),
-                                rgb(0xB8, 0xC2, 0xCE),
-                                rgb(0xE8, 0xCA, 0x72),
-                                rgb(0xFF, 0x94, 0x94),
-                                rgb(0x8D, 0x97, 0xA5),
-                                rgb(0xA8, 0xB8, 0xCA),
-                            )
-                        } else {
-                            (
-                                rgb(0xFA, 0xFB, 0xFD),
-                                rgb(0xB0, 0xBA, 0xC6),
-                                rgb(0x16, 0x1B, 0x22),
-                                rgb(0x47, 0x55, 0x69),
-                                rgb(0xB4, 0x53, 0x09),
-                                rgb(0xDC, 0x26, 0x26),
-                                rgb(0x52, 0x60, 0x71),
-                                rgb(0x3B, 0x4A, 0x5E),
-                            )
-                        };
+                    let bg_c = colorref(colors.bg);
+                    let border_c = colorref(colors.border);
+                    let title_c = colorref(colors.title);
+                    let target_c = colorref(colors.secondary);
+                    let err_opt_c = colorref(colors.reason_optional);
+                    let err_crit_c = colorref(colors.reason_critical);
+                    let stats_c = colorref(colors.muted);
+                    let up_c = colorref(colors.uptime);
 
                     let bg_brush = CreateSolidBrush(bg_c);
                     let border_brush = CreateSolidBrush(border_c);
@@ -553,11 +515,10 @@ mod win {
                         y += tgh + gap;
 
                         let (_, sh) = measure_line(hdc, font_body, &c.status_line, text_w);
-                        let (sr, sg, sb) = c.status_rgb;
                         draw_line(
                             hdc,
                             font_body,
-                            rgb(sr, sg, sb),
+                            colorref(c.status_color),
                             &c.status_line,
                             line_rect(y, sh),
                         );
@@ -644,7 +605,7 @@ mod win {
         check: &CheckState,
         windows: UptimeWindows,
         lang: Language,
-        is_dark: bool,
+        colors: &PopupColors,
         row_rect: Rect,
         window_outer: Rect,
         scale: f32,
@@ -655,7 +616,7 @@ mod win {
                 return;
             }
 
-            let content = build_content(check, windows, lang, is_dark);
+            let content = build_content(check, windows, lang, colors);
             let scale = scale.max(1.0);
 
             // Экранные координаты строки и окна гаджета (в физических пикселях для Win32)
@@ -668,7 +629,7 @@ mod win {
                 let st = cell.borrow();
                 st.visible
                     && st.content.as_ref() == Some(&content)
-                    && st.is_dark == is_dark
+                    && st.colors == *colors
                     && st.last_anchor == anchor
             });
             if already_up_to_date {
@@ -710,13 +671,13 @@ mod win {
                 let mut st = cell.borrow_mut();
                 let changed_content = st.content.as_ref() != Some(&content)
                     || (st.scale - scale).abs() > 0.01
-                    || st.is_dark != is_dark;
+                    || st.colors != *colors;
                 let changed_pos = st.last_rect != new_rect || !st.visible;
 
                 if changed_content || changed_pos {
                     st.content = Some(content);
                     st.scale = scale;
-                    st.is_dark = is_dark;
+                    st.colors = *colors;
                     st.last_rect = new_rect;
                     st.last_anchor = anchor;
                     st.visible = true;
@@ -758,15 +719,15 @@ pub fn show(
     check: &CheckState,
     windows: UptimeWindows,
     lang: Language,
-    is_dark: bool,
+    colors: &PopupColors,
     row_rect: Rect,
     window_outer: Rect,
     scale: f32,
 ) {
     #[cfg(target_os = "windows")]
-    win::show(check, windows, lang, is_dark, row_rect, window_outer, scale);
+    win::show(check, windows, lang, colors, row_rect, window_outer, scale);
     #[cfg(not(target_os = "windows"))]
-    let _ = (check, windows, lang, is_dark, row_rect, window_outer, scale);
+    let _ = (check, windows, lang, colors, row_rect, window_outer, scale);
 }
 
 pub fn hide() {
@@ -807,14 +768,24 @@ mod tests {
             timestamp: Local::now(),
         });
 
-        let tip_en = build_content(&st, dummy_windows(), Language::En, true);
+        let tip_en = build_content(
+            &st,
+            dummy_windows(),
+            Language::En,
+            &crate::theme::CLASSIC_DARK.popup,
+        );
         assert!(tip_en.status_line.contains("cert expires in 9 d"));
-        assert_eq!(tip_en.status_rgb, (0xFF, 0xD2, 0x28));
+        assert_eq!(tip_en.status_color, Color32::from_rgb(0xFF, 0xD2, 0x28));
 
         // Healthy cert above threshold stays green without warning suffix
         st.result.as_mut().unwrap().cert_days_left = Some(30);
-        let healthy = build_content(&st, dummy_windows(), Language::En, true);
+        let healthy = build_content(
+            &st,
+            dummy_windows(),
+            Language::En,
+            &crate::theme::CLASSIC_DARK.popup,
+        );
         assert!(!healthy.status_line.contains("cert expires in"));
-        assert_eq!(healthy.status_rgb, (0x4E, 0xE0, 0x58));
+        assert_eq!(healthy.status_color, Color32::from_rgb(0x4E, 0xE0, 0x58));
     }
 }

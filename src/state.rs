@@ -310,6 +310,7 @@ impl AppState {
                 if Some(mtime) != self.config_modified {
                     self.config_modified = Some(mtime);
                     if let Ok(mut new_cfg) = crate::config::try_load_config_from(path) {
+                        crate::theme::custom::reload();
                         if new_cfg.sections.is_empty() && !self.config.sections.is_empty() {
                             new_cfg.sections = self.config.sections.clone();
                         }
@@ -486,6 +487,8 @@ impl AppState {
 
     pub fn open_settings(&mut self) {
         if !self.show_settings {
+            // Pick up theme files added or edited while the app was running.
+            crate::theme::custom::reload();
             let size = crate::ui::settings::clamped_window_size(
                 self.config.language,
                 self.main_outer_rect,

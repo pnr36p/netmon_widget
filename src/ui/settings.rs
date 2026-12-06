@@ -1,6 +1,7 @@
 use crate::config::SizePreset;
 use crate::i18n::{tr, Language, ThemeMode};
 use crate::state::AppState;
+use crate::theme::DialogColors;
 use crate::updater::{UpdateStatus, CURRENT_VERSION};
 use eframe::egui::{
     self, Color32, CornerRadius, Margin, RichText, Stroke, Vec2, ViewportCommand, ViewportId,
@@ -57,23 +58,11 @@ fn size_preset_label(size: SizePreset) -> &'static str {
 
 fn section_card(
     ui: &mut egui::Ui,
-    is_dark: bool,
+    colors: &DialogColors,
     title: &str,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    let (fill, stroke, title_color) = if is_dark {
-        (
-            Color32::from_rgb(0x27, 0x29, 0x2F),
-            Color32::from_rgb(0x39, 0x3C, 0x45),
-            Color32::from_rgb(0x9E, 0xB4, 0xD8),
-        )
-    } else {
-        (
-            Color32::from_rgb(0xF6, 0xF7, 0xFA),
-            Color32::from_rgb(0xDC, 0xE1, 0xEA),
-            Color32::from_rgb(0x36, 0x5B, 0x99),
-        )
-    };
+    let (fill, stroke, title_color) = (colors.card_fill, colors.card_stroke, colors.card_title);
 
     egui::Frame::NONE
         .fill(fill)
@@ -88,12 +77,29 @@ fn section_card(
         });
 }
 
-fn accent_button(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
+fn accent_button(
+    ui: &mut egui::Ui,
+    text: &str,
+    fill: Color32,
+    text_color: Color32,
+) -> egui::Response {
     ui.add(
-        egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
+        egui::Button::new(RichText::new(text).color(text_color).strong())
             .fill(fill)
             .corner_radius(CornerRadius::same(6)),
     )
+}
+
+/// Slider whose filled part uses the theme accent; egui paints the trailing fill with
+/// `selection.bg_fill`, which in several themes is too close to the rail.
+fn accent_slider(fill: Color32, slider: egui::Slider<'_>) -> impl egui::Widget + use<'_> {
+    move |ui: &mut egui::Ui| {
+        ui.scope(|ui| {
+            ui.visuals_mut().selection.bg_fill = fill;
+            ui.add(slider.trailing_fill(true))
+        })
+        .inner
+    }
 }
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState) {
@@ -119,12 +125,12 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         ViewportId::from_hash_of("settings_window_dialog"),
         builder,
         |ctx, _class| {
-            let is_dark = state.config.theme.resolve_is_dark();
-            let mut visuals = if is_dark {
-                egui::Visuals::dark()
-            } else {
-                egui::Visuals::light()
-            };
+            let theme = state.config.theme.resolve();
+            let dlg = theme.dialog;
+            // Classic themes keep stock egui controls; their accent is the primary button.
+            let slider_fill = theme.controls.map_or(dlg.primary_btn, |c| c.accent);
+            crate::theme::sync_title_bar(ctx, &theme);
+            let mut visuals = theme.egui_visuals();
             visuals.widgets.noninteractive.corner_radius = CornerRadius::same(6);
             visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
             visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
@@ -144,21 +150,8 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 state.show_settings = false;
             }
 
-            let panel_bg = if is_dark {
-                Color32::from_rgb(0x1E, 0x20, 0x25)
-            } else {
-                Color32::from_rgb(0xEC, 0xEE, 0xF3)
-            };
-            let footer_bg = if is_dark {
-                Color32::from_rgb(0x23, 0x25, 0x2B)
-            } else {
-                Color32::from_rgb(0xE4, 0xE7, 0xEE)
-            };
-            let footer_border = if is_dark {
-                Color32::from_rgb(0x36, 0x39, 0x42)
-            } else {
-                Color32::from_rgb(0xD2, 0xD7, 0xE1)
-            };
+            let (panel_bg, footer_bg, footer_border) =
+                (dlg.panel_bg, dlg.footer_bg, dlg.footer_border);
 
             let s = tr(state.config.language);
 
@@ -177,7 +170,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             state.save_settings_to_disk();
                             state.show_settings = false;
                         }
-                        if accent_button(ui, s.btn_save, Color32::from_rgb(0x2B, 0x6C, 0xDF))
+                        if accent_button(ui, s.btn_save, dlg.primary_btn, dlg.primary_btn_text)
                             .clicked()
                         {
                             state.save_settings_to_disk();
@@ -206,7 +199,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
                             // 1. Appearance
-                            section_card(ui, is_dark, s.settings_sec_appearance, |ui| {
+                            section_card(ui, &dlg, s.settings_sec_appearance, |ui| {
                                 egui::Grid::new("settings_appearance_grid")
                                     .num_columns(2)
                                     .spacing([12.0, 6.0])
@@ -245,31 +238,31 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         ui.end_row();
 
                                         ui.label(s.settings_theme);
-                                        let theme_name = |t: ThemeMode| match t {
-                                            ThemeMode::System => s.theme_system,
-                                            ThemeMode::Dark => s.theme_dark,
-                                            ThemeMode::Light => s.theme_light,
-                                        };
-                                        let mut theme = state.config.theme;
+                                        let mut theme = state.config.theme.clone();
                                         egui::ComboBox::from_id_salt("settings_theme_combo")
                                             .width(COMBO_WIDTH)
-                                            .selected_text(theme_name(theme))
+                                            .selected_text(theme.display_name(s))
                                             .show_ui(ui, |ui| {
-                                                ui.selectable_value(
-                                                    &mut theme,
-                                                    ThemeMode::System,
-                                                    s.theme_system,
-                                                );
-                                                ui.selectable_value(
-                                                    &mut theme,
-                                                    ThemeMode::Dark,
-                                                    s.theme_dark,
-                                                );
-                                                ui.selectable_value(
-                                                    &mut theme,
-                                                    ThemeMode::Light,
-                                                    s.theme_light,
-                                                );
+                                                for t in ThemeMode::BUILT_IN {
+                                                    let name = t.display_name(s);
+                                                    ui.selectable_value(&mut theme, t, name);
+                                                }
+                                                ui.separator();
+                                                for t in ThemeMode::NAMED {
+                                                    let name = t.display_name(s);
+                                                    ui.selectable_value(&mut theme, t, name);
+                                                }
+                                                let custom = crate::theme::custom::list();
+                                                if !custom.is_empty() {
+                                                    ui.separator();
+                                                }
+                                                for (id, name) in custom {
+                                                    ui.selectable_value(
+                                                        &mut theme,
+                                                        ThemeMode::Custom(id),
+                                                        name,
+                                                    );
+                                                }
                                             });
                                         state.config.theme = theme;
                                         ui.end_row();
@@ -323,21 +316,38 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
                                         ui.label(s.settings_opacity);
                                         if ui
-                                            .add(
+                                            .add(accent_slider(
+                                                slider_fill,
                                                 egui::Slider::new(&mut state.opacity, 0.2..=1.0)
                                                     .fixed_decimals(2)
                                                     .show_value(true),
-                                            )
+                                            ))
                                             .changed()
                                         {
                                             state.config.opacity = state.opacity;
                                         }
                                         ui.end_row();
                                     });
+                                let theme_errors = crate::theme::custom::errors();
+                                if !theme_errors.is_empty() {
+                                    ui.add_space(2.0);
+                                    ui.label(
+                                        RichText::new(s.settings_theme_errors)
+                                            .size(11.0)
+                                            .color(Color32::from_rgb(0xE0, 0x45, 0x45)),
+                                    );
+                                    for e in theme_errors {
+                                        ui.label(
+                                            RichText::new(e)
+                                                .size(11.0)
+                                                .color(Color32::from_rgb(0xE0, 0x45, 0x45)),
+                                        );
+                                    }
+                                }
                             });
 
                             // 2. Behavior & Polling
-                            section_card(ui, is_dark, s.settings_sec_behavior, |ui| {
+                            section_card(ui, &dlg, s.settings_sec_behavior, |ui| {
                                 egui::Grid::new("settings_polling_grid")
                                     .num_columns(2)
                                     .spacing([12.0, 6.0])
@@ -345,10 +355,11 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         ui.label(s.settings_interval);
                                         let mut interval = state.config.interval_sec;
                                         if ui
-                                            .add(
+                                            .add(accent_slider(
+                                                slider_fill,
                                                 egui::Slider::new(&mut interval, 1..=60)
                                                     .text(s.settings_sec_unit),
-                                            )
+                                            ))
                                             .changed()
                                         {
                                             state.config.interval_sec = interval;
@@ -419,7 +430,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             });
 
                             // 3. Updates
-                            section_card(ui, is_dark, s.settings_sec_updates, |ui| {
+                            section_card(ui, &dlg, s.settings_sec_updates, |ui| {
                                 let mut auto_upd = state.config.auto_update;
                                 if ui.checkbox(&mut auto_upd, s.settings_auto_update).changed() {
                                     state.config.auto_update = auto_upd;
@@ -496,6 +507,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                             ui,
                                             s.update_restart_btn,
                                             Color32::from_rgb(0x2E, 0x8B, 0x47),
+                                            Color32::WHITE,
                                         )
                                         .clicked()
                                         {
@@ -505,10 +517,19 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 });
                             });
 
-                            if ui.button(s.settings_open_toml).clicked() {
-                                let path = crate::config::config_path();
-                                let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button(s.settings_open_toml).clicked() {
+                                    let path = crate::config::config_path();
+                                    let _ =
+                                        std::process::Command::new("notepad.exe").arg(path).spawn();
+                                }
+                                if ui.button(s.settings_open_themes).clicked() {
+                                    let dir = crate::theme::custom::themes_dir();
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    let _ =
+                                        std::process::Command::new("explorer.exe").arg(dir).spawn();
+                                }
+                            });
                         });
 
                     // Auto-expand window height if content overflows (up to monitor work area),

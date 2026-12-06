@@ -8,6 +8,7 @@ mod monitor;
 mod platform;
 mod scheduler;
 mod state;
+mod theme;
 mod tray;
 mod ui;
 mod updater;
@@ -247,6 +248,7 @@ fn main() -> eframe::Result<()> {
 
     // Загружаем конфиг и рассчитываем размеры
     let mut cfg = load_config();
+    theme::custom::reload();
     let window_size = ui::widget::desired_widget_size_for_config(&cfg);
     let initial_width = window_size.x;
     let initial_height = window_size.y;

@@ -1,54 +1,6 @@
 use crate::state::{AppState, CheckState, DragPayload, EditGroupState, EditHostState};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
-struct Palette {
-    bg: Color32,
-    border: Color32,
-    title_blue: Color32,
-    section_bg: Color32,
-    section_drag_bg: Color32,
-    host_text: Color32,
-    row_hover: Color32,
-    row_drag: Color32,
-    grip: Color32,
-    refresh_idle: Color32,
-    refresh_hover: Color32,
-}
-
-impl Palette {
-    fn for_theme(is_dark: bool) -> Self {
-        if is_dark {
-            Self {
-                bg: Color32::from_rgb(0x30, 0x30, 0x30),
-                border: Color32::from_rgb(0xAA, 0xAA, 0xAA),
-                title_blue: Color32::from_rgb(0x7A, 0xC5, 0xFF),
-                section_bg: Color32::from_rgb(0x00, 0x33, 0x99),
-                section_drag_bg: Color32::from_rgb(0x16, 0x58, 0xC8),
-                host_text: Color32::from_rgb(0xE4, 0xE4, 0xE4),
-                row_hover: Color32::from_rgb(0x3C, 0x3C, 0x3C),
-                row_drag: Color32::from_rgb(0x46, 0x52, 0x64),
-                grip: Color32::from_rgb(0x75, 0x75, 0x75),
-                refresh_idle: Color32::from_rgb(0x52, 0x82, 0xC8),
-                refresh_hover: Color32::from_rgb(0x9E, 0xC5, 0xFF),
-            }
-        } else {
-            Self {
-                bg: Color32::from_rgb(0xF3, 0xF5, 0xF8),
-                border: Color32::from_rgb(0xA4, 0xAE, 0xBC),
-                title_blue: Color32::from_rgb(0x0F, 0x52, 0xA8),
-                section_bg: Color32::from_rgb(0x1E, 0x5B, 0xB8),
-                section_drag_bg: Color32::from_rgb(0x34, 0x74, 0xD4),
-                host_text: Color32::from_rgb(0x1C, 0x22, 0x29),
-                row_hover: Color32::from_rgb(0xE2, 0xE8, 0xF0),
-                row_drag: Color32::from_rgb(0xCC, 0xD8, 0xE8),
-                grip: Color32::from_rgb(0x8D, 0x96, 0xA3),
-                refresh_idle: Color32::from_rgb(0x2B, 0x68, 0xC4),
-                refresh_hover: Color32::from_rgb(0x0F, 0x52, 0xA8),
-            }
-        }
-    }
-}
-
 pub const LIST_ITEM_SPACING_Y: f32 = 2.0;
 
 fn compute_widget_size(
@@ -594,8 +546,8 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     let rect = ui.max_rect();
     let width = rect.width();
 
-    let is_dark = state.config.theme.resolve_is_dark();
-    let pal = Palette::for_theme(is_dark);
+    let theme = state.config.theme.resolve();
+    let pal = &theme.widget;
 
     // Прозрачность фона
     let opacity = state.opacity.clamp(0.2, 1.0);
@@ -733,9 +685,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
             4.5,
             rotation_angle,
             if refresh_resp.hovered() {
-                pal.refresh_hover
+                pal.icon_hover
             } else {
-                pal.refresh_idle
+                pal.icon_idle
             },
         );
     }
@@ -752,14 +704,14 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
         Align2::LEFT_CENTER,
         title_text,
         FontId::proportional(11.0),
-        pal.title_blue,
+        pal.title,
     );
 
     // Иконка "Свернуть в трей" (—)
     let min_color = if min_resp.hovered() {
-        pal.refresh_hover
+        pal.icon_hover
     } else {
-        pal.refresh_idle
+        pal.icon_idle
     };
     ui.painter().line_segment(
         [
@@ -771,9 +723,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
 
     // Иконка "Закрыть" (×)
     let close_color = if close_resp.hovered() {
-        Color32::from_rgb(0xFF, 0x6B, 0x6B)
+        pal.close_hover
     } else {
-        pal.refresh_idle
+        pal.icon_idle
     };
     ui.painter().line_segment(
         [
@@ -861,7 +813,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     ui.painter().rect_stroke(
                         header_rect,
                         0.0,
-                        Stroke::new(1.0, Color32::WHITE),
+                        Stroke::new(1.0, pal.section_text),
                         egui::StrokeKind::Inside,
                     );
                 }
@@ -870,6 +822,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     ui.painter(),
                     Pos2::new(header_rect.left() + 8.5, header_rect.center().y),
                     section.collapsed,
+                    pal.section_text,
                 );
 
                 let show_collapsed_led = section.collapsed && !section.checks.is_empty();
@@ -884,7 +837,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     Align2::CENTER_CENTER,
                     sec_title,
                     FontId::proportional(header_fs),
-                    Color32::WHITE,
+                    pal.section_text,
                 );
 
                 if show_collapsed_led {
@@ -957,7 +910,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             ui.painter().rect_stroke(
                                 row_rect,
                                 0.0,
-                                Stroke::new(1.0, pal.title_blue),
+                                Stroke::new(1.0, pal.title),
                                 egui::StrokeKind::Inside,
                             );
                         } else if row_resp.hovered()
@@ -1011,11 +964,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
 
                         if let Some(lbl) = latency_label {
                             let lat_color = if check.is_high_latency() {
-                                Color32::from_rgb(0xFF, 0xCA, 0x18)
-                            } else if is_dark {
-                                Color32::from_rgb(0x9A, 0xA2, 0xAE)
+                                pal.latency_high
                             } else {
-                                Color32::from_rgb(0x64, 0x6D, 0x7A)
+                                pal.latency
                             };
                             ui.painter().text(
                                 Pos2::new(row_rect.right() - 24.0, row_rect.center().y),
@@ -1247,7 +1198,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     let muted = state.is_notifications_muted();
                     let menu_opts = crate::ui::menu::native::PopupMenuState {
                         lang: state.config.language,
-                        is_dark,
+                        colors: theme.popup,
                         always_on_top: state.config.always_on_top,
                         minimized: state.minimized_to_tray,
                         hide_taskbar: state.config.hide_taskbar,
@@ -1317,7 +1268,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                 &check,
                 windows,
                 state.config.language,
-                is_dark,
+                &theme.popup,
                 row_rect,
                 outer,
                 ctx.pixels_per_point(),
@@ -1483,7 +1434,7 @@ enum CollapsedLedKind {
 }
 
 /// Vector chevron for group state: right `›` (collapsed) / down `⌄` (expanded).
-fn draw_section_chevron(painter: &egui::Painter, center: Pos2, collapsed: bool) {
+fn draw_section_chevron(painter: &egui::Painter, center: Pos2, collapsed: bool, color: Color32) {
     let cx = center.x;
     let cy = center.y;
 
@@ -1506,7 +1457,7 @@ fn draw_section_chevron(painter: &egui::Painter, center: Pos2, collapsed: bool) 
         shadow_pts,
         Stroke::new(1.8, Color32::from_rgba_unmultiplied(0, 15, 55, 140)),
     ));
-    painter.add(egui::Shape::line(pts, Stroke::new(1.65, Color32::WHITE)));
+    painter.add(egui::Shape::line(pts, Stroke::new(1.65, color)));
 }
 
 /// Glossy 3D LED indicator for collapsed section summary status.

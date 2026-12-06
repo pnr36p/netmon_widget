@@ -701,7 +701,7 @@ unsafe fn run_tray(
                     let muted = st.is_notifications_muted();
                     crate::ui::menu::native::PopupMenuState {
                         lang: st.config.language,
-                        is_dark: st.config.theme.resolve_is_dark(),
+                        colors: st.config.theme.resolve().popup,
                         always_on_top: st.config.always_on_top,
                         minimized: st.minimized_to_tray,
                         hide_taskbar: st.config.hide_taskbar,

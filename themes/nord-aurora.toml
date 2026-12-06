@@ -1,0 +1,26 @@
+# Native theme format. Every key is optional: missing colors come from `extends`
+# (any built-in theme except system/dark/light), or from dark-modern / light-modern
+# depending on `dark` when `extends` is not set.
+# Theme id in netmon_widget.toml is the file name without extension: theme = "nord-aurora"
+name = "Nord Aurora"
+extends = "nord"
+# dark = true
+
+[colors]
+# bg              = "#2E3440"  # widget body, cards, text fields
+# surface         = "#2E3440"  # dialog panels
+# popup           = "#3B4252"  # tooltip, context menu, drop-downs
+# control         = "#3B4252"  # buttons, combo boxes, slider rails
+# border          = "#4C566A"
+# fg              = "#D8DEE9"  # host names, regular text
+# fg_strong       = "#ECEFF4"  # titles
+# fg_muted        = "#A5ADBA"  # latency, secondary text, idle icons
+accent            = "#B48EAD"  # widget title, links, focus
+header_bg         = "#B48EAD"  # section headers, primary button
+# header_bg_hover = derived from header_bg when omitted
+header_fg         = "#2E3440"
+# hover           = "#3B4252"  # row hover
+# selection       = "#434C5E"  # dragged row, menu highlight
+# ok              = "#A3BE8C"
+# warn            = "#EBCB8B"
+# err             = "#BF616A"

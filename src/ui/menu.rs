@@ -201,9 +201,7 @@ pub mod native {
         fn ExcludeClipRect(hdc: HDC, left: i32, top: i32, right: i32, bottom: i32) -> i32;
     }
 
-    fn rgb(r: u8, g: u8, b: u8) -> u32 {
-        (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
-    }
+    use crate::theme::{colorref, PopupColors};
 
     fn encode_wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -219,7 +217,7 @@ pub mod native {
 
     struct OwnerState {
         hwnd: HWND,
-        is_dark: bool,
+        colors: PopupColors,
         scale: f32,
     }
 
@@ -227,7 +225,7 @@ pub mod native {
         static MENU_OWNER: RefCell<OwnerState> = const {
             RefCell::new(OwnerState {
                 hwnd: std::ptr::null_mut(),
-                is_dark: true,
+                colors: crate::theme::CLASSIC_DARK.popup,
                 scale: 1.0,
             })
         };
@@ -316,28 +314,16 @@ pub mod native {
                     return 0;
                 }
                 let entry = &*(dis.item_data as *const MenuEntry);
-                let (is_dark, scale) = MENU_OWNER.with(|o| {
+                let (colors, scale) = MENU_OWNER.with(|o| {
                     let b = o.borrow();
-                    (b.is_dark, b.scale.max(1.0))
+                    (b.colors, b.scale.max(1.0))
                 });
 
-                let (bg_col, hover_col, text_col, sep_col, accent_col) = if is_dark {
-                    (
-                        rgb(0x26, 0x26, 0x28),
-                        rgb(0x3A, 0x41, 0x4F),
-                        rgb(0xE8, 0xEC, 0xF0),
-                        rgb(0x45, 0x4B, 0x56),
-                        rgb(0x7A, 0xC5, 0xFF),
-                    )
-                } else {
-                    (
-                        rgb(0xFA, 0xFB, 0xFD),
-                        rgb(0xDC, 0xE7, 0xF5),
-                        rgb(0x1B, 0x20, 0x28),
-                        rgb(0xD2, 0xD8, 0xE2),
-                        rgb(0x0F, 0x52, 0xA8),
-                    )
-                };
+                let bg_col = colorref(colors.bg);
+                let hover_col = colorref(colors.hover);
+                let text_col = colorref(colors.text);
+                let sep_col = colorref(colors.separator);
+                let accent_col = colorref(colors.accent);
 
                 let selected = (dis.item_state & ODS_SELECTED) != 0 && !entry.is_sep;
                 let bg_br = CreateSolidBrush(if selected { hover_col } else { bg_col });
@@ -401,11 +387,7 @@ pub mod native {
                 DeleteObject(font as HGDIOBJ);
 
                 if entry.has_submenu {
-                    let arrow_col = if is_dark {
-                        rgb(0xC8, 0xD2, 0xDE)
-                    } else {
-                        rgb(0x3A, 0x42, 0x4E)
-                    };
+                    let arrow_col = colorref(colors.arrow);
                     let mid_y = (dis.rc_item.top + dis.rc_item.bottom) / 2;
                     let tip_x = dis.rc_item.right - (8.0 * scale).round() as i32;
                     let base_x = dis.rc_item.right - (12.0 * scale).round() as i32;
@@ -447,10 +429,10 @@ pub mod native {
         }
     }
 
-    unsafe fn ensure_owner_hwnd(is_dark: bool) -> HWND {
+    unsafe fn ensure_owner_hwnd(colors: PopupColors) -> HWND {
         MENU_OWNER.with(|cell| {
             let mut st = cell.borrow_mut();
-            st.is_dark = is_dark;
+            st.colors = colors;
             if st.hwnd.is_null() {
                 let class_name = encode_wide("NetMonDarkMenuOwner");
                 let wc = WNDCLASSEXW {
@@ -541,7 +523,7 @@ pub mod native {
     #[derive(Debug, Clone, Copy)]
     pub struct PopupMenuState {
         pub lang: Language,
-        pub is_dark: bool,
+        pub colors: PopupColors,
         pub always_on_top: bool,
         pub minimized: bool,
         pub hide_taskbar: bool,
@@ -613,7 +595,7 @@ pub mod native {
 
     pub fn show_popup(opts: PopupMenuState, target: MenuTarget<'_>) -> Option<NativeMenuAction> {
         let lang = opts.lang;
-        let is_dark = opts.is_dark;
+        let colors = opts.colors;
         let always_on_top = opts.always_on_top;
         let minimized = opts.minimized;
         let hide_taskbar = opts.hide_taskbar;
@@ -621,7 +603,7 @@ pub mod native {
         let interval_sec = opts.interval_sec;
         let s = tr(lang);
         unsafe {
-            let owner_hwnd = ensure_owner_hwnd(is_dark);
+            let owner_hwnd = ensure_owner_hwnd(colors);
             if owner_hwnd.is_null() {
                 return None;
             }
@@ -874,11 +856,7 @@ pub mod native {
             }
             mb.add_item(hmenu, s.menu_close_app, false, NativeMenuAction::Close);
 
-            let bg_brush = CreateSolidBrush(if is_dark {
-                rgb(0x26, 0x26, 0x28)
-            } else {
-                rgb(0xFA, 0xFB, 0xFD)
-            });
+            let bg_brush = CreateSolidBrush(colorref(colors.bg));
             let mi = MENUINFO {
                 cb_size: std::mem::size_of::<MENUINFO>() as DWORD,
                 f_mask: MIM_BACKGROUND | MIM_APPLYTOSUBMENUS,

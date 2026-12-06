@@ -21,26 +21,7 @@ impl Language {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum ThemeMode {
-    #[serde(rename = "system")]
-    #[default]
-    System,
-    #[serde(rename = "dark")]
-    Dark,
-    #[serde(rename = "light")]
-    Light,
-}
-
-impl ThemeMode {
-    pub fn resolve_is_dark(self) -> bool {
-        match self {
-            ThemeMode::System => crate::platform::is_system_dark_theme(),
-            ThemeMode::Dark => true,
-            ThemeMode::Light => false,
-        }
-    }
-}
+pub use crate::theme::ThemeMode;
 
 pub struct Strings {
     // Контекстное меню
@@ -97,6 +78,8 @@ pub struct Strings {
     pub settings_autostart: &'static str,
     pub settings_auto_update: &'static str,
     pub settings_open_toml: &'static str,
+    pub settings_open_themes: &'static str,
+    pub settings_theme_errors: &'static str,
     pub update_version_prefix: &'static str,
     pub update_check_now: &'static str,
     pub update_checking: &'static str,
@@ -239,8 +222,8 @@ const RU: Strings = Strings {
     settings_language: "Язык / Language:",
     settings_theme: "Тема оформления:",
     theme_system: "Системная",
-    theme_dark: "Тёмная",
-    theme_light: "Светлая",
+    theme_dark: "Классическая тёмная",
+    theme_light: "Классическая светлая",
     settings_size: "Базовая ширина и масштаб:",
     settings_opacity: "Прозрачность фона:",
     settings_interval: "Интервал опроса хостов:",
@@ -252,6 +235,8 @@ const RU: Strings = Strings {
     settings_autostart: "Запускать вместе с Windows",
     settings_auto_update: "Проверять обновления (раз в неделю)",
     settings_open_toml: "Открыть netmon_widget.toml в Блокноте",
+    settings_open_themes: "Открыть папку тем",
+    settings_theme_errors: "Ошибки в файлах тем (themes/):",
     update_version_prefix: "Версия",
     update_check_now: "Проверить сейчас",
     update_checking: "Проверка обновлений...",
@@ -390,8 +375,8 @@ const EN: Strings = Strings {
     settings_language: "Language:",
     settings_theme: "Theme:",
     theme_system: "System default",
-    theme_dark: "Dark",
-    theme_light: "Light",
+    theme_dark: "Classic Dark",
+    theme_light: "Classic Light",
     settings_size: "Base width & scale:",
     settings_opacity: "Background opacity:",
     settings_interval: "Polling interval:",
@@ -403,6 +388,8 @@ const EN: Strings = Strings {
     settings_autostart: "Launch on Windows startup",
     settings_auto_update: "Automatically check for updates (weekly)",
     settings_open_toml: "Open netmon_widget.toml in Notepad",
+    settings_open_themes: "Open themes folder",
+    settings_theme_errors: "Theme file errors (themes/):",
     update_version_prefix: "Version",
     update_check_now: "Check now",
     update_checking: "Checking for updates...",
@@ -541,8 +528,8 @@ const HR: Strings = Strings {
     settings_language: "Jezik:",
     settings_theme: "Tema:",
     theme_system: "Prema sustavu",
-    theme_dark: "Tamna",
-    theme_light: "Svijetla",
+    theme_dark: "Klasična tamna",
+    theme_light: "Klasična svijetla",
     settings_size: "Osnovna širina i mjerilo:",
     settings_opacity: "Prozirnost pozadine:",
     settings_interval: "Interval provjere čvorova:",
@@ -554,6 +541,8 @@ const HR: Strings = Strings {
     settings_autostart: "Pokreni sa sustavom Windows",
     settings_auto_update: "Automatski provjeravaj ažuriranja (tjedno)",
     settings_open_toml: "Otvori netmon_widget.toml u Notepadu",
+    settings_open_themes: "Otvori mapu s temama",
+    settings_theme_errors: "Greške u datotekama tema (themes/):",
     update_version_prefix: "Verzija",
     update_check_now: "Provjeri sada",
     update_checking: "Provjera ažuriranja...",
