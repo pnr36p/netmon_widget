@@ -167,12 +167,23 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 ui.label(s.field_port);
                                 let port_from_url = port_comes_from_url(&edit);
                                 ui.vertical(|ui| {
-                                    ui.add_enabled(
-                                        !port_from_url,
-                                        egui::TextEdit::singleline(&mut edit.port_str)
-                                            .desired_width(120.0)
-                                            .hint_text(s.hint_port_auto),
-                                    );
+                                    if port_from_url {
+                                        // Read-only view of the port the URL resolves to.
+                                        let mut shown = url_port(&edit.host)
+                                            .map(|p| p.to_string())
+                                            .unwrap_or_default();
+                                        ui.add_enabled(
+                                            false,
+                                            egui::TextEdit::singleline(&mut shown)
+                                                .desired_width(120.0),
+                                        );
+                                    } else {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut edit.port_str)
+                                                .desired_width(120.0)
+                                                .hint_text(s.hint_port_auto),
+                                        );
+                                    }
                                     ui.small(if port_from_url {
                                         s.hint_port_from_url
                                     } else {
@@ -516,6 +527,13 @@ fn split_target(input: &str) -> Option<TargetParts> {
 fn port_comes_from_url(edit: &EditHostState) -> bool {
     let host = edit.host.trim();
     is_http_kind(&edit.base_kind) && (host.starts_with("http://") || host.starts_with("https://"))
+}
+
+/// Port a full URL connects to: the explicit one, or the scheme's default.
+fn url_port(host: &str) -> Option<u16> {
+    reqwest::Url::parse(host.trim())
+        .ok()?
+        .port_or_known_default()
 }
 
 /// Picks the check type that matches the typed host: a URL means an HTTP(S) check, and
@@ -937,6 +955,9 @@ mod tests {
         assert_eq!(edit.base_kind, "http");
         assert_eq!(edit.host, "http://127.0.0.1:8080");
         assert!(port_comes_from_url(&edit));
+        assert_eq!(url_port("http://127.0.0.1:8080/"), Some(8080));
+        assert_eq!(url_port("https://example.net/health"), Some(443));
+        assert_eq!(url_port("http://"), None);
 
         // Default ping + host:port -> TCP check.
         let mut edit = EditHostState::new_in_section(0);
