@@ -1186,14 +1186,23 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                 crate::ui::tooltip::hide();
                 #[cfg(target_os = "windows")]
                 {
+                    // Rows scrolled out of view keep their rects (e.g. under the title bar),
+                    // so hit-test only inside the visible list area.
+                    let in_list = content_rect.contains(pos);
                     let hit_check = drag_slots.iter().find_map(|s| match s {
-                        DragSlot::Check(si, ci, r) if r.contains(pos) => Some((*si, *ci)),
+                        DragSlot::Check(si, ci, r) if in_list && r.contains(pos) => {
+                            Some((*si, *ci))
+                        }
                         _ => None,
                     });
-                    let hit_section = drag_slots.iter().find_map(|s| match s {
-                        DragSlot::SectionHeader(si, r) if r.contains(pos) => Some(*si),
-                        _ => None,
-                    });
+                    let hit_section = drag_slots
+                        .iter()
+                        .find_map(|s| match s {
+                            DragSlot::SectionHeader(si, r) if r.contains(pos) => Some(*si),
+                            _ => None,
+                        })
+                        .or_else(|| section_at_y(&section_bounds, pos.y))
+                        .filter(|_| in_list);
 
                     let muted = state.is_notifications_muted();
                     let menu_opts = crate::ui::menu::native::PopupMenuState {
@@ -1237,9 +1246,14 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             },
                         )
                     } else {
+                        let add_to = section_above_y(&section_bounds, pos.y)
+                            .filter(|_| in_list)
+                            .map(|si| (si, state.sections[si].name.clone()));
                         crate::ui::menu::native::show_popup(
                             menu_opts,
-                            crate::ui::menu::native::MenuTarget::EmptyArea,
+                            crate::ui::menu::native::MenuTarget::EmptyArea {
+                                add_to: add_to.as_ref().map(|(si, name)| (*si, name.as_str())),
+                            },
                         )
                     };
 
@@ -1584,6 +1598,25 @@ fn truncate_text(painter: &egui::Painter, text: &str, max_width_px: f32, font_si
     }
 }
 
+/// Group whose vertical span contains `y`: from its header to its last row plus the gap after
+/// it, so right-clicks in the gaps between rows still belong to that group.
+/// `bounds` holds `(sec_idx, header_rect, full_rect)` in display order.
+fn section_at_y(bounds: &[(usize, Rect, Rect)], y: f32) -> Option<usize> {
+    bounds
+        .iter()
+        .find(|(_, header, full)| y >= header.top() && y < full.bottom() + LIST_ITEM_SPACING_Y)
+        .map(|(si, _, _)| *si)
+}
+
+/// Last group starting above `y`: where "Add host" from the empty space below the list goes.
+fn section_above_y(bounds: &[(usize, Rect, Rect)], y: f32) -> Option<usize> {
+    bounds
+        .iter()
+        .rev()
+        .find(|(_, header, _)| header.top() <= y)
+        .map(|(si, _, _)| *si)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1640,5 +1673,27 @@ mod tests {
             desired_widget_size_for_config(&cfg),
             Vec2::new(130.0, 120.0)
         );
+    }
+
+    #[test]
+    fn right_click_position_maps_to_group() {
+        let r = |top: f32, bottom: f32| {
+            Rect::from_min_max(Pos2::new(0.0, top), Pos2::new(100.0, bottom))
+        };
+        // Group 0: header 10..30, rows to 74; group 1 (collapsed): header 76..96.
+        let bounds = [
+            (0, r(10.0, 30.0), r(10.0, 74.0)),
+            (1, r(76.0, 96.0), r(76.0, 96.0)),
+        ];
+
+        assert_eq!(section_at_y(&bounds, 5.0), None);
+        assert_eq!(section_at_y(&bounds, 53.0), Some(0)); // gap between two rows
+        assert_eq!(section_at_y(&bounds, 75.0), Some(0)); // gap before the next header
+        assert_eq!(section_at_y(&bounds, 80.0), Some(1));
+        assert_eq!(section_at_y(&bounds, 150.0), None);
+
+        assert_eq!(section_above_y(&bounds, 5.0), None);
+        assert_eq!(section_above_y(&bounds, 150.0), Some(1));
+        assert_eq!(section_above_y(&[], 150.0), None);
     }
 }

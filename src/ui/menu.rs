@@ -478,7 +478,10 @@ pub mod native {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum MenuTarget<'a> {
         Tray,
-        EmptyArea,
+        /// `add_to`: the group a new host goes to from empty space (the one above the click).
+        EmptyArea {
+            add_to: Option<(usize, &'a str)>,
+        },
         Section {
             sec_idx: usize,
             name: &'a str,
@@ -679,12 +682,8 @@ pub mod native {
                         NativeMenuAction::DiagTracert(sec_idx, chk_idx),
                     );
                     mb.add_sep(hmenu);
-                    mb.add_item(
-                        hmenu,
-                        s.menu_add_host,
-                        false,
-                        NativeMenuAction::AddCheck(sec_idx),
-                    );
+                    let add_in = s.menu_add_host_in_group.replace("{}", sec_name);
+                    mb.add_item(hmenu, &add_in, false, NativeMenuAction::AddCheck(sec_idx));
                     mb.add_item(
                         hmenu,
                         &del_lbl,
@@ -727,8 +726,21 @@ pub mod native {
                     );
                     mb.add_sep(hmenu);
                 }
-                MenuTarget::EmptyArea => {
-                    mb.add_item(hmenu, s.menu_add_host, false, NativeMenuAction::AddCheck(0));
+                MenuTarget::EmptyArea { add_to } => {
+                    match add_to {
+                        Some((sec_idx, name)) => {
+                            let add_in = s.menu_add_host_in_group.replace("{}", name);
+                            mb.add_item(hmenu, &add_in, false, NativeMenuAction::AddCheck(sec_idx));
+                        }
+                        None => {
+                            mb.add_item(
+                                hmenu,
+                                s.menu_add_host,
+                                false,
+                                NativeMenuAction::AddCheck(0),
+                            );
+                        }
+                    }
                     mb.add_item(hmenu, s.menu_add_group, false, NativeMenuAction::AddGroup);
                     mb.add_sep(hmenu);
                 }
