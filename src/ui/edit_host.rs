@@ -136,9 +136,17 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 ui.end_row();
 
                                 ui.label(s.field_host);
-                                ui.add(
+                                let host_resp = ui.add(
                                     egui::TextEdit::singleline(&mut edit.host).desired_width(215.0),
                                 );
+                                if host_resp.changed() {
+                                    detect_kind_from_host(&mut edit);
+                                }
+                                // Split only once the user is done typing, so the text is not
+                                // rewritten under the cursor.
+                                if !host_resp.has_focus() {
+                                    split_host_port(&mut edit);
+                                }
                                 ui.end_row();
 
                                 ui.label(s.field_kind);
@@ -157,13 +165,19 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 ui.end_row();
 
                                 ui.label(s.field_port);
+                                let port_from_url = port_comes_from_url(&edit);
                                 ui.vertical(|ui| {
-                                    ui.add(
+                                    ui.add_enabled(
+                                        !port_from_url,
                                         egui::TextEdit::singleline(&mut edit.port_str)
                                             .desired_width(120.0)
                                             .hint_text(s.hint_port_auto),
                                     );
-                                    ui.small(edit.default_port_hint(lang));
+                                    ui.small(if port_from_url {
+                                        s.hint_port_from_url
+                                    } else {
+                                        edit.default_port_hint(lang)
+                                    });
                                 });
                                 ui.end_row();
 
@@ -276,6 +290,8 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
                 ui.horizontal(|ui| {
                     if ui.button(s.btn_save).clicked() || (enter_pressed && !esc_pressed) {
+                        // Enter may save in the same frame the host field still has focus.
+                        split_host_port(&mut edit);
                         if state.config.sections.is_empty() {
                             edit.error_msg = Some(s.err_no_sections.to_string());
                         } else {
@@ -440,6 +456,105 @@ pub fn draw_group(ctx: &egui::Context, state: &mut AppState) {
     }
 }
 
+fn is_http_kind(kind: &str) -> bool {
+    kind == "http" || kind == "https"
+}
+
+/// Host and port split out of `http(s)://host[:port]/...` or `host:port`.
+#[derive(Debug, PartialEq)]
+struct TargetParts {
+    /// `Some(true)` for `https://`, `Some(false)` for `http://`, `None` without a scheme.
+    https: Option<bool>,
+    /// IPv6 literals come without brackets, as the checks expect them.
+    host: String,
+    /// Port written explicitly; a scheme's default port is not reported.
+    port: Option<u16>,
+}
+
+fn split_target(input: &str) -> Option<TargetParts> {
+    let t = input.trim();
+    if t.contains("://") {
+        let url = reqwest::Url::parse(t).ok()?;
+        let https = match url.scheme() {
+            "http" => false,
+            "https" => true,
+            _ => return None,
+        };
+        let host = url
+            .host_str()?
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_string();
+        return Some(TargetParts {
+            https: Some(https),
+            host,
+            port: url.port(),
+        });
+    }
+
+    let (host, port) = if let Some(rest) = t.strip_prefix('[') {
+        rest.split_once("]:")?
+    } else {
+        let (host, port) = t.split_once(':')?;
+        if port.contains(':') {
+            return None; // bare IPv6 literal
+        }
+        (host, port)
+    };
+    if host.is_empty() || !port.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let port = port.parse::<u16>().ok().filter(|&p| p > 0)?;
+    Some(TargetParts {
+        https: None,
+        host: host.to_string(),
+        port: Some(port),
+    })
+}
+
+/// Mirrors `checks::https::build_url`, which uses a full URL as is and ignores the port field.
+fn port_comes_from_url(edit: &EditHostState) -> bool {
+    let host = edit.host.trim();
+    is_http_kind(&edit.base_kind) && (host.starts_with("http://") || host.starts_with("https://"))
+}
+
+/// Picks the check type that matches the typed host: a URL means an HTTP(S) check, and
+/// `host:port` over the default ping means a TCP check. An explicit TCP/UDP/DNS choice is
+/// kept: `split_host_port` adapts the host to it instead.
+fn detect_kind_from_host(edit: &mut EditHostState) {
+    let Some(parts) = split_target(&edit.host) else {
+        return;
+    };
+    match (parts.https, edit.base_kind.as_str()) {
+        (Some(https), "ping" | "http" | "https") => {
+            edit.base_kind = if https { "https" } else { "http" }.to_string();
+        }
+        (None, "ping") => edit.base_kind = "tcp".to_string(),
+        _ => {}
+    }
+}
+
+/// Moves the port out of the host field. Non-HTTP checks get a bare host; HTTP(S) checks keep
+/// a full URL as typed (its path matters) and split only a scheme-less `host:port`.
+fn split_host_port(edit: &mut EditHostState) {
+    let Some(parts) = split_target(&edit.host) else {
+        return;
+    };
+    if parts.https.is_some() && is_http_kind(&edit.base_kind) {
+        return;
+    }
+    edit.host = parts.host;
+    if let Some(port) = parts.port {
+        edit.port_str = port.to_string();
+    } else if parts.https == Some(true)
+        && edit.base_kind == "tcp"
+        && edit.port_str.trim().is_empty()
+    {
+        // A TCP check defaults to port 80, which is wrong for an https:// URL.
+        edit.port_str = "443".to_string();
+    }
+}
+
 fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckConfig, String> {
     let s = tr(lang);
     let name = edit.name.trim().to_string();
@@ -453,7 +568,8 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
     }
 
     let port_trim = edit.port_str.trim();
-    let port = if port_trim.is_empty() || port_trim == "0" {
+    // The port field is disabled for full URLs: `build_url` would ignore it anyway.
+    let port = if port_comes_from_url(edit) || port_trim.is_empty() || port_trim == "0" {
         None
     } else {
         let p = port_trim
@@ -772,5 +888,88 @@ mod tests {
         assert_eq!(udp_cfg.kind, "udp_optional");
         assert_eq!(udp_cfg.port, Some(53));
         assert_eq!(udp_cfg.payload_hex.as_deref(), Some("00 01"));
+    }
+
+    fn parts(https: Option<bool>, host: &str, port: Option<u16>) -> Option<TargetParts> {
+        Some(TargetParts {
+            https,
+            host: host.into(),
+            port,
+        })
+    }
+
+    #[test]
+    fn split_target_handles_urls_host_port_and_ipv6() {
+        assert_eq!(
+            split_target(" http://127.0.0.1:8080 "),
+            parts(Some(false), "127.0.0.1", Some(8080))
+        );
+        assert_eq!(
+            split_target("https://example.net/health?x=1"),
+            parts(Some(true), "example.net", None)
+        );
+        assert_eq!(
+            split_target("http://[::1]:8080/"),
+            parts(Some(false), "::1", Some(8080))
+        );
+        assert_eq!(
+            split_target("nas.lan:5000"),
+            parts(None, "nas.lan", Some(5000))
+        );
+        assert_eq!(
+            split_target("[2001:db8::1]:53"),
+            parts(None, "2001:db8::1", Some(53))
+        );
+        assert_eq!(split_target("2001:db8::1"), None);
+        assert_eq!(split_target("nas.lan"), None);
+        assert_eq!(split_target("nas.lan:0"), None);
+        assert_eq!(split_target("nas.lan:http"), None);
+        assert_eq!(split_target("ftp://nas.lan:21"), None);
+    }
+
+    #[test]
+    fn pasted_url_picks_kind_and_port() {
+        // Default ping + URL -> HTTP check with the URL kept whole.
+        let mut edit = EditHostState::new_in_section(0);
+        edit.host = "http://127.0.0.1:8080".into();
+        detect_kind_from_host(&mut edit);
+        split_host_port(&mut edit);
+        assert_eq!(edit.base_kind, "http");
+        assert_eq!(edit.host, "http://127.0.0.1:8080");
+        assert!(port_comes_from_url(&edit));
+
+        // Default ping + host:port -> TCP check.
+        let mut edit = EditHostState::new_in_section(0);
+        edit.host = "nas.lan:5000".into();
+        detect_kind_from_host(&mut edit);
+        split_host_port(&mut edit);
+        assert_eq!(edit.base_kind, "tcp");
+        assert_eq!(edit.host, "nas.lan");
+        assert_eq!(edit.port_str, "5000");
+
+        // Explicit TCP + URL -> bare host, port from the URL or the scheme.
+        let mut edit = EditHostState::new_in_section(0);
+        edit.base_kind = "tcp".into();
+        edit.host = "https://example.net/health".into();
+        detect_kind_from_host(&mut edit);
+        split_host_port(&mut edit);
+        assert_eq!(edit.base_kind, "tcp");
+        assert_eq!(edit.host, "example.net");
+        assert_eq!(edit.port_str, "443");
+    }
+
+    #[test]
+    fn full_url_ignores_stale_port_field() {
+        let mut edit = EditHostState::new_in_section(0);
+        edit.name = "Local".into();
+        edit.base_kind = "http".into();
+        edit.host = "http://127.0.0.1:8080".into();
+        edit.port_str = "garbage".into();
+        let cfg = build_updated_config(&edit, Language::En).unwrap();
+        assert_eq!(cfg.port, None);
+        assert_eq!(
+            crate::checks::https::build_url(&cfg.host, cfg.effective_port(), false),
+            "http://127.0.0.1:8080"
+        );
     }
 }
