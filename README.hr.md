@@ -8,14 +8,16 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 
 ## Mogućnosti
 
-- **6 vrsta senzora:**
-  - `ping` — nativni ICMP Echo putem Win32 `IcmpSendEcho` (bez pokretanja vanjskih procesa)
-  - `tcp` — provjera TCP povezivanja na port (zadani port `80`)
+- **8 vrsta senzora:**
+  - `ping` — nativni ICMP Echo putem Win32 `IcmpSendEcho` (bez pokretanja vanjskih procesa); opcionalni `ping_count` (2–10) šalje kratku seriju i prikazuje gubitak paketa u opisu, svaki gubitak označava čvor žutim upozorenjem
+  - `tcp` — provjera TCP povezivanja na port (zadani port `80`); uz `expect_text` čeka i pozdrav koji servis prvi šalje (SSH, SMTP, FTP, ...) i traži u njemu taj tekst
   - `udp` — šalje `payload_hex` (zadano prazan datagram) na `host:port` i uspijeva ako stigne bilo kakav UDP datagram prije `timeout_ms`. **Važno:** tihi UDP servisi (poput WireGuard / AmneziaWG ili Hysteria2 s obfuskacijom) ne odgovaraju na neautentificirane pakete i **ne mogu** se provjeravati na ovaj način; `udp` je namijenjen samo servisima koji vraćaju odgovor (DNS, QUIC pregovaranje verzije, poslužitelji igara itd.).
   - `http` / `https` — HTTP/HTTPS GET (očekuje `2xx`/`3xx`, zadani portovi `80`/`443`; opcionalna provjera `expect_status`, `expect_text`, `detail_prefix` za prikaz prvog odgovarajućeg retka pogreške do 160 znakova te `cert_warn_days` za upozorenje kada TLS certifikat istječe za manje od `N` dana)
   - `dns` — izravan UDP DNS upit prema DNS poslužitelju ili razrješavanje domene (zadani port `53`), uz opcionalni `expect_ip` (IPv4/IPv6 adrese odvojene zarezom)
+  - `minecraft` — status Minecraft Java poslužitelja (Server List Ping): igrači online/ukupno, do 5 imena i verzija u opisu; bez porta koristi se SRV zapis `_minecraft._tcp`, inače `25565`
+  - `bedrock` — status Minecraft Bedrock poslužitelja putem NetherNet LAN discoveryja, protokola na koji namjenski poslužitelji odgovaraju od verzije 1.26.70 (UDP `7551`, radi i izravno preko usmjerivača; potreban `enable-lan-visibility=true` u `server.properties`): igrači, verzija i ime svijeta u opisu
 - **Nekritični čvorovi (`optional`):**
-  - Koristite vrste `*_optional` (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`) ili `optional = true`.
+  - Koristite vrste `*_optional` (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`, `minecraft_optional`, `bedrock_optional`) ili `optional = true`.
   - Kada nisu dostupni, prikazuju **žuti minus** umjesto crvenog križića i **ne označavaju** ikonu u trayu kao grešku (idealno za pisače, prijenosna računala itd.).
 - **Otpornost na kratke prekide i upozorenje na kašnjenje:**
   - `fail_threshold` — broj uzastopnih neuspjeha prije označavanja čvora nedostupnim i slanja obavijesti.
@@ -33,13 +35,14 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 - **Brzo uređivanje i dijagnostika:**
   - Dvoklik na bilo koji čvor otvara uređivanje.
   - Kontekstni izbornik: **Uredi**, **Kloniraj...**, **Kopiraj adresu**, **Otvori u pregledniku**, **Dijagnostika (`ping -t` / `tracert`)**, **Dodaj čvor / grupu**, **Osvježi sada**, **Opći interval provjere**, **Uvijek na vrhu**.
+  - **Ne provjeravaj host** (desni klik na čvor): pauza na 1 / 4 / 12 sati ili do nastavka — za računala ugašena preko noći. Čvor na pauzi prikazan je prigušeno s ikonom pauze i ne broji se ni kao dostupan ni kao pao; pauza preživljava ponovno pokretanje.
   - Sklopive grupe (`collapsed`) klikom na zaglavlje grupe sa sažetim indikatorom stanja.
   - Povlačenje i ispuštanje (drag-and-drop) za promjenu redoslijeda čvorova i grupa u stvarnom vremenu.
   - Izbornik ikone u trayu, gumbi **Minimiziraj u tray** (`—`) / **Zatvori** (`×`) i opcija **Sakrij s programske trake**.
 - **Prilagodljivi intervali i prijenosnost:**
   - Vlastiti `interval_sec` po čvoru.
   - Unaprijed definirane veličine (`XS`/`S`/`M`/`L`/`XL`), slobodna promjena veličine mišem s bilo kojeg ruba ili kuta i klizač prozirnosti pozadine.
-  - Praćenje položaja po monitoru s magnetskim lijepljenjem uz rubove zaslona i automatskim vraćanjem nakon ponovnog spajanja monitora.
+  - Praćenje položaja po monitoru s magnetskim lijepljenjem uz rubove zaslona i automatskim vraćanjem nakon ponovnog spajanja monitora. Položaj se pamti relativno prema svom monitoru pa preživljava promjenu rasporeda zaslona (npr. glavni monitor ugašen pri pokretanju).
   - **Pozadinsko automatsko ažuriranje (tjedno):** provjerava GitHub Releases, preuzima `netmon_widget.exe` u pozadini i primjenjuje ga pri ponovnom pokretanju.
   - **Višejezično sučelje:** hrvatski (`Hrvatski`), engleski (`English`) i ruski (`Русский`).
   - **Pokretanje sa sustavom Windows** (`HKCU\...\Run` vezan uz putanju izvršne datoteke), što omogućuje pokretanje više neovisnih instanci iz zasebnih mapa.

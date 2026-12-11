@@ -8,14 +8,16 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 
 ## Features
 
-- **6 sensor types:**
-  - `ping` — native ICMP Echo via Win32 `IcmpSendEcho` (no external processes)
-  - `tcp` — TCP port connect check (default port `80`)
+- **8 sensor types:**
+  - `ping` — native ICMP Echo via Win32 `IcmpSendEcho` (no external processes); optional `ping_count` (2–10) sends a short series and shows packet loss in the tooltip, any loss marks the host with a yellow warning
+  - `tcp` — TCP port connect check (default port `80`); with `expect_text` it also waits for the greeting a service sends first (SSH, SMTP, FTP, ...) and requires that text in it
   - `udp` — sends `payload_hex` (default empty) to `host:port` and succeeds if any datagram arrives before `timeout_ms`. **Important:** silent UDP services (such as WireGuard / AmneziaWG or Hysteria2 with obfuscation) drop unauthenticated packets without replying and **cannot** be probed this way; use `udp` only for services that reply (DNS, QUIC version negotiation, game servers, etc.).
   - `http` / `https` — HTTP/HTTPS GET expecting `2xx`/`3xx` (default ports `80`/`443`), with optional `expect_status`, `expect_text`, `detail_prefix` (appends the matching failure line up to 160 chars), and `cert_warn_days` (warns when the leaf TLS certificate expires in fewer than `N` days and fails if expired)
   - `dns` — live UDP DNS query to a DNS server IP or domain resolution (default port `53`), with optional `expect_ip` (comma-separated IPv4/IPv6 addresses) to catch stale DNS records
+  - `minecraft` — Minecraft Java server status (Server List Ping): players online/max with up to 5 names and the version in the tooltip; without a port the `_minecraft._tcp` SRV record is used, else `25565`
+  - `bedrock` — Minecraft Bedrock server status via NetherNet LAN discovery, the protocol dedicated servers answer since 1.26.70 (UDP `7551`, works unicast across subnets; needs `enable-lan-visibility=true` in `server.properties`): players, version and world name in the tooltip
 - **Non-critical hosts (`optional`):**
-  - Use `*_optional` types (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`) or `optional = true`.
+  - Use `*_optional` types (`ping_optional`, `tcp_optional`, `udp_optional`, `http_optional`, `https_optional`, `dns_optional`, `minecraft_optional`, `bedrock_optional`) or `optional = true`.
   - Displays a **yellow minus** instead of a red cross when offline and does **not** mark the system tray icon as failing (ideal for printers, laptops, etc.).
 - **Color themes:** 13 built-in themes — System (follows Windows light/dark), Classic Dark/Light, VS Code-inspired Dark Modern, Light Modern, Dark+, Light+, Monokai, Solarized Dark/Light, Tomorrow Night Blue, High Contrast, and Nord — plus your own themes from the `themes/` folder (native TOML or any base16/base24 scheme). See [Color themes](#color-themes).
   - Applies consistently across the main widget, Settings/Edit dialogs (including the window title bar), floating tooltip, and owner-drawn Win32 popup menus.
@@ -28,12 +30,13 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 - **Fast interactive editing:**
   - Double-click any host row to edit it.
   - Right-click context menu: **Edit**, **Clone...**, **Add host / group**, **Refresh now**, **Global poll interval** submenu, **Always on top**.
+  - **Snooze host** (right-click a host): stop polling it for 1 / 4 / 12 hours or until resumed — for machines that are off at night. A snoozed host is greyed out with a pause icon and counts neither as up nor as down; the snooze survives restarts.
   - Live drag-and-drop reordering for both hosts and groups.
   - Tray icon menu on left/right click, **Minimize to tray** (`—`) / **Close** (`×`) header buttons, and **Hide window from taskbar** option..
 - **Per-host polling intervals & portable multi-instance support:**
   - Optional per-host `interval_sec` overriding the global polling interval.
   - Size presets (`XS`/`S`/`M`/`L`/`XL`), free mouse resizing from any border or corner, and background opacity slider.
-  - Per-monitor position tracking with live magnetic edge snapping (can be disabled in Settings) and automatic restoration when a disconnected display returns.
+  - Per-monitor position tracking with live magnetic edge snapping (can be disabled in Settings) and automatic restoration when a disconnected display returns. The position is kept relative to its monitor, so it survives a changed display layout (e.g. the primary display off at boot).
   - **Weekly background auto-updates (Firefox-style):** Enabled by default (`auto_update = true`), checks GitHub Releases once a week, stages `netmon_widget.exe` in the background, and applies it on restart.
   - **Multilingual UI:** English, Russian (`Русский`), and Croatian (`Hrvatski`).
   - **Launch on Windows startup** (`HKCU\...\Run` keyed by per-executable path hash), allowing multiple isolated instances to run side-by-side from separate folders.

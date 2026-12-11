@@ -10,27 +10,34 @@
 #                   with obfuscation CANNOT be probed this way)
 #   http / https  — HTTP/HTTPS GET (expects 2xx/3xx; default ports 80 / 443)
 #   dns           — live DNS query (UDP query to DNS server IP:53 or domain)
+#   minecraft     — Minecraft Java server status: players, version (SRV record or port 25565)
+#   bedrock       — Minecraft Bedrock server status via NetherNet LAN discovery (UDP 7551;
+#                   needs enable-lan-visibility=true in server.properties)
 #
 # Non-critical sensors (show yellow minus instead of red cross when offline
 # and do NOT mark the system tray icon as error):
-#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional,
+#   minecraft_optional, bedrock_optional
 #   (or add optional = true to any regular sensor type)
 #
 # Fields in [[sections.checks]]:
 #   name            — display name
 #   host            — IP address, domain name, or URL
 #   type            — sensor type (see above)
-#   port            — [optional] port (required for udp; auto for tcp/http/https/dns)
+#   port            — [optional] port (required for udp; auto for the other types)
 #   timeout_ms      — [optional] timeout in ms (default 3000)
 #   interval_sec    — [optional] custom poll interval in sec (default: global)
 #   fail_threshold  — [optional] consecutive failures before marking offline (default 1)
 #   warn_ms         — [optional] latency warning threshold in ms
 #   expect_status   — [optional, http/https] exact HTTP status code (100..599)
-#   expect_text     — [optional, http/https] required substring in response body
+#   expect_text     — [optional, http/https/tcp] required substring in response body
+#                     (tcp: in the greeting the service sends first, e.g. SSH-2.0)
 #   detail_prefix   — [optional, http/https] body line prefix appended on failure
 #   cert_warn_days  — [optional, https] warn when TLS leaf cert expires in < N days
 #   expect_ip       — [optional, dns] comma-separated expected IPv4/IPv6 addresses
 #   payload_hex     — [optional, udp] hex datagram payload (default empty)
+#   ping_count      — [optional, ping] echoes per check (2..10) to measure packet loss
+#   snoozed_until   — [optional] unix time a host snooze ends (set from the context menu)
 #   optional        — [optional] true = non-critical host (default false)
 #   notify          — [optional] true = popup notifications on status change (default false)
 # ============================================================================
