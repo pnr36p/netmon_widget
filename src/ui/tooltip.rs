@@ -13,6 +13,7 @@ struct TooltipContent {
     target_line: String,
     status_line: String,
     status_color: Color32,
+    detail_line: Option<String>,
     error_line: Option<String>,
     stats_line: Option<String>,
     uptime_line: Option<String>,
@@ -24,6 +25,11 @@ fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
         Some(p) => format!("{}: {:.1}%", label, p),
         None => format!("{}: —", label),
     }
+}
+
+/// Label for the check-specific `detail` line, which reads differently per check type.
+fn detail_label(_kind: &str, lang: Language) -> &'static str {
+    tr(lang).tt_details
 }
 
 fn build_content(
@@ -105,12 +111,18 @@ fn build_content(
             } else {
                 colors.ok
             };
+            let detail_line = res
+                .detail
+                .as_deref()
+                .filter(|d| !d.trim().is_empty())
+                .map(|d| format!("{}: {}", detail_label(check.config.base_kind(), lang), d));
             TooltipContent {
                 title_line,
                 optional_tag,
                 target_line,
                 status_line,
                 status_color,
+                detail_line,
                 error_line: None,
                 stats_line: Some(format!(
                     "{}: {}",
@@ -143,6 +155,7 @@ fn build_content(
                 target_line,
                 status_line,
                 status_color,
+                detail_line: None,
                 error_line,
                 stats_line: Some(format!(
                     "{}: {}{}",
@@ -159,6 +172,7 @@ fn build_content(
             target_line,
             status_line: s.tt_status_pending.to_string(),
             status_color: colors.pending,
+            detail_line: None,
             error_line: None,
             stats_line: None,
             uptime_line,
@@ -422,6 +436,11 @@ mod win {
         let mut content_w = tw.max(tgw).max(sw);
         let mut content_h = th + gap + tgh + gap + sh;
 
+        if let Some(det) = &c.detail_line {
+            let (dw, dh) = measure_line(hdc, font_body, det, max_text_w);
+            content_w = content_w.max(dw);
+            content_h += gap + dh;
+        }
         if let Some(err) = &c.error_line {
             let (ew, eh) = measure_line(hdc, font_small, err, max_text_w);
             content_w = content_w.max(ew);
@@ -523,6 +542,12 @@ mod win {
                             line_rect(y, sh),
                         );
                         y += sh + gap;
+
+                        if let Some(det) = &c.detail_line {
+                            let (_, dh) = measure_line(hdc, font_body, det, text_w);
+                            draw_line(hdc, font_body, target_c, det, line_rect(y, dh));
+                            y += dh + gap;
+                        }
 
                         if let Some(err) = &c.error_line {
                             let (_, eh) = measure_line(hdc, font_small, err, text_w);
@@ -764,6 +789,7 @@ mod tests {
             ok: true,
             latency_ms: Some(42),
             cert_days_left: Some(9),
+            detail: None,
             error: None,
             timestamp: Local::now(),
         });

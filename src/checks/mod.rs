@@ -8,6 +8,15 @@ use crate::config::CheckConfig;
 use crate::state::CheckResult;
 use std::time::Instant;
 
+/// What a successful check measured. Fields a check does not measure stay at their defaults;
+/// without `latency_ms` the wall time of the whole check is used.
+#[derive(Debug, Default)]
+pub struct Probe {
+    pub latency_ms: Option<u64>,
+    pub cert_days_left: Option<u32>,
+    pub detail: Option<String>,
+}
+
 pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
     let start = Instant::now();
     let kind = cfg.base_kind();
@@ -15,58 +24,48 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
     let port = cfg.effective_port();
     let timeout = std::time::Duration::from_millis(cfg.timeout_ms);
 
-    let (outcome, latency): (Result<Option<u32>, String>, u64) = match kind {
-        "ping" => match ping::ping(&host, timeout).await {
-            Ok(ms) => (Ok(None), ms),
-            Err(e) => (Err(e), 0),
-        },
-        _ => {
-            let outcome = match kind {
-                "https" => {
-                    https::check(
-                        &host,
-                        port,
-                        true,
-                        timeout,
-                        cfg.expect_status,
-                        cfg.expect_text.as_deref(),
-                        cfg.detail_prefix.as_deref(),
-                        cfg.cert_warn_days,
-                    )
-                    .await
-                }
-                "http" => {
-                    https::check(
-                        &host,
-                        port,
-                        false,
-                        timeout,
-                        cfg.expect_status,
-                        cfg.expect_text.as_deref(),
-                        cfg.detail_prefix.as_deref(),
-                        None,
-                    )
-                    .await
-                }
-                "dns" => dns::resolve(&host, port, timeout, cfg.expect_ip.as_deref())
-                    .await
-                    .map(|()| None),
-                "tcp" => tcp::connect(&host, port, timeout).await.map(|()| None),
-                "udp" => udp::probe(&host, port, timeout, cfg.payload_hex.as_deref())
-                    .await
-                    .map(|()| None),
-                other => Err(format!("unknown check type: {}", other)),
-            };
-            let ms = ((start.elapsed().as_micros() + 500) / 1000) as u64;
-            (outcome, ms)
+    let outcome: Result<Probe, String> = match kind {
+        "ping" => ping::ping(&host, timeout).await.map(|ms| Probe {
+            latency_ms: Some(ms),
+            ..Default::default()
+        }),
+        "https" | "http" => {
+            let tls = kind == "https";
+            https::check(
+                &host,
+                port,
+                tls,
+                timeout,
+                cfg.expect_status,
+                cfg.expect_text.as_deref(),
+                cfg.detail_prefix.as_deref(),
+                if tls { cfg.cert_warn_days } else { None },
+            )
+            .await
+            .map(|cert_days_left| Probe {
+                cert_days_left,
+                ..Default::default()
+            })
         }
+        "dns" => dns::resolve(&host, port, timeout, cfg.expect_ip.as_deref())
+            .await
+            .map(|()| Probe::default()),
+        "tcp" => tcp::connect(&host, port, timeout)
+            .await
+            .map(|()| Probe::default()),
+        "udp" => udp::probe(&host, port, timeout, cfg.payload_hex.as_deref())
+            .await
+            .map(|()| Probe::default()),
+        other => Err(format!("unknown check type: {}", other)),
     };
+    let elapsed_ms = ((start.elapsed().as_micros() + 500) / 1000) as u64;
 
     match outcome {
-        Ok(cert_days_left) => CheckResult {
+        Ok(probe) => CheckResult {
             ok: true,
-            latency_ms: Some(latency),
-            cert_days_left,
+            latency_ms: Some(probe.latency_ms.unwrap_or(elapsed_ms)),
+            cert_days_left: probe.cert_days_left,
+            detail: probe.detail,
             error: None,
             timestamp: chrono::Local::now(),
         },
@@ -74,6 +73,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
             ok: false,
             latency_ms: None,
             cert_days_left: None,
+            detail: None,
             error: Some(e),
             timestamp: chrono::Local::now(),
         },

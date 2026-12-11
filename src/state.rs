@@ -6,6 +6,8 @@ pub struct CheckResult {
     pub ok: bool,
     pub latency_ms: Option<u64>,
     pub cert_days_left: Option<u32>,
+    /// Check-specific facts for the tooltip (players and version, banner line, ...).
+    pub detail: Option<String>,
     pub error: Option<String>,
     pub timestamp: DateTime<Local>,
 }
@@ -780,6 +782,7 @@ mod tests {
             ok,
             latency_ms: if ok { Some(2) } else { None },
             cert_days_left: None,
+            detail: None,
             error: if ok { None } else { Some("Timeout".into()) },
             timestamp: Local::now(),
         }
@@ -1071,6 +1074,7 @@ type = "ping"
                 ok: true,
                 latency_ms: Some(150),
                 cert_days_left: None,
+                detail: None,
                 error: None,
                 timestamp: Local::now(),
             },
