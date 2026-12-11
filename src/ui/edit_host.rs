@@ -20,6 +20,9 @@ fn kind_label(kind: &str, lang: Language) -> &'static str {
         ("minecraft", Language::Ru) => "minecraft (статус Java-сервера)",
         ("minecraft", Language::En) => "minecraft (Java server status)",
         ("minecraft", Language::Hr) => "minecraft (status Java poslužitelja)",
+        ("bedrock", Language::Ru) => "bedrock (статус Bedrock-сервера)",
+        ("bedrock", Language::En) => "bedrock (Bedrock server status)",
+        ("bedrock", Language::Hr) => "bedrock (status Bedrock poslužitelja)",
         _ => "ping (ICMP)",
     }
 }
@@ -165,6 +168,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                             "http",
                                             "dns",
                                             "minecraft",
+                                            "bedrock",
                                         ] {
                                             ui.selectable_value(
                                                 &mut edit.base_kind,

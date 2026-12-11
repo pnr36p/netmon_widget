@@ -192,6 +192,7 @@ impl EditHostState {
             "http" | "tcp" => s.hint_port_80,
             "dns" => s.hint_port_53,
             "minecraft" => s.hint_port_minecraft,
+            "bedrock" => s.hint_port_bedrock,
             "udp" => s.hint_port_required,
             _ => s.hint_port_none,
         }

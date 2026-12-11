@@ -14,27 +14,34 @@ pub const CONFIG_HELP_HEADER_RU: &str = "\
 #                   тихих UDP-протоколов вроде WireGuard/AmneziaWG, Hysteria2)
 #   http / https  — HTTP/HTTPS GET (ожидает ответ 2xx/3xx; порты 80 / 443)
 #   dns           — живой DNS-запрос (к DNS-серверу по IP:53 или резолв домена)
+#   minecraft     — статус Java-сервера Minecraft: игроки, версия (SRV-запись или порт 25565)
+#   bedrock       — статус Bedrock-сервера Minecraft через NetherNet LAN discovery (UDP 7551;
+#                   нужен enable-lan-visibility=true в server.properties)
 #
 # Некритичные сенсоры (при отключении показывают жёлтый минус вместо красного
 # крестика и НЕ переводят иконку в трее в состояние сбоя):
-#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional,
+#   minecraft_optional, bedrock_optional
 #   (либо добавьте optional = true к любому обычному типу)
 #
 # Поля элемента [[sections.checks]]:
 #   name            — отображаемое название
 #   host            — IP-адрес, доменное имя или URL
 #   type            — тип сенсора (см. выше)
-#   port            — [опционально] порт (обязателен для udp; авто для tcp/http/https/dns)
+#   port            — [опционально] порт (обязателен для udp; для остальных типов авто)
 #   timeout_ms      — [опционально] таймаут в мс (по умолчанию 3000)
 #   interval_sec    — [опционально] собственный интервал опроса в сек (по умолч. общий)
 #   fail_threshold  — [опционально] сбоев подряд до ошибки (по умолчанию 1)
 #   warn_ms         — [опционально] порог предупреждения по задержке в мс
 #   expect_status   — [опционально, http/https] ожидаемый HTTP-код (100..599)
-#   expect_text     — [опционально, http/https] обязательная подстрока в теле ответа
+#   expect_text     — [опционально, http/https/tcp] обязательная подстрока в теле ответа
+#                     (tcp: в приветствии, которое сервис шлёт первым, напр. SSH-2.0)
 #   detail_prefix   — [опционально, http/https] префикс строки из тела для причины сбоя
 #   cert_warn_days  — [опционально, https] предупреждение за N дней до истечения сертификата
 #   expect_ip       — [опционально, dns] ожидаемые IPv4/IPv6 через запятую
 #   payload_hex     — [опционально, udp] hex-строка отправляемой датаграммы (пусто = 0 байт)
+#   ping_count      — [опционально, ping] пакетов за проверку (2..10) для подсчёта потерь
+#   snoozed_until   — [опционально] unix-время конца паузы хоста (ставится из контекстного меню)
 #   optional        — [опционально] true = некритичный узел (по умолчанию false)
 #   notify          — [опционально] true = всплывающие оповещения при сбое/восстановлении
 # ============================================================================
@@ -54,27 +61,34 @@ pub const CONFIG_HELP_HEADER_EN: &str = "\
 #                   with obfuscation CANNOT be probed this way)
 #   http / https  — HTTP/HTTPS GET (expects 2xx/3xx; default ports 80 / 443)
 #   dns           — live DNS query (UDP query to DNS server IP:53 or domain)
+#   minecraft     — Minecraft Java server status: players, version (SRV record or port 25565)
+#   bedrock       — Minecraft Bedrock server status via NetherNet LAN discovery (UDP 7551;
+#                   needs enable-lan-visibility=true in server.properties)
 #
 # Non-critical sensors (show yellow minus instead of red cross when offline
 # and do NOT mark the system tray icon as error):
-#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional,
+#   minecraft_optional, bedrock_optional
 #   (or add optional = true to any regular sensor type)
 #
 # Fields in [[sections.checks]]:
 #   name            — display name
 #   host            — IP address, domain name, or URL
 #   type            — sensor type (see above)
-#   port            — [optional] port (required for udp; auto for tcp/http/https/dns)
+#   port            — [optional] port (required for udp; auto for the other types)
 #   timeout_ms      — [optional] timeout in ms (default 3000)
 #   interval_sec    — [optional] custom poll interval in sec (default: global)
 #   fail_threshold  — [optional] consecutive failures before marking offline (default 1)
 #   warn_ms         — [optional] latency warning threshold in ms
 #   expect_status   — [optional, http/https] exact HTTP status code (100..599)
-#   expect_text     — [optional, http/https] required substring in response body
+#   expect_text     — [optional, http/https/tcp] required substring in response body
+#                     (tcp: in the greeting the service sends first, e.g. SSH-2.0)
 #   detail_prefix   — [optional, http/https] body line prefix appended on failure
 #   cert_warn_days  — [optional, https] warn when TLS leaf cert expires in < N days
 #   expect_ip       — [optional, dns] comma-separated expected IPv4/IPv6 addresses
 #   payload_hex     — [optional, udp] hex datagram payload (default empty)
+#   ping_count      — [optional, ping] echoes per check (2..10) to measure packet loss
+#   snoozed_until   — [optional] unix time a host snooze ends (set from the context menu)
 #   optional        — [optional] true = non-critical host (default false)
 #   notify          — [optional] true = popup notifications on status change (default false)
 # ============================================================================
@@ -94,27 +108,34 @@ pub const CONFIG_HELP_HEADER_HR: &str = "\
 #                   ovako provjeravati)
 #   http / https  — HTTP/HTTPS GET (očekuje odgovor 2xx/3xx; zadani portovi 80 / 443)
 #   dns           — UDP DNS upit prema DNS poslužitelju (IP:53) ili razrješavanje domene
+#   minecraft     — status Minecraft Java poslužitelja: igrači, verzija (SRV zapis ili port 25565)
+#   bedrock       — status Minecraft Bedrock poslužitelja putem NetherNet LAN discoveryja (UDP 7551;
+#                   potreban enable-lan-visibility=true u server.properties)
 #
 # Nekritični senzori (pri nedostupnosti prikazuju žuti minus umjesto crvenog
 # križića i NE označavaju ikonu u trayu kao grešku):
-#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional
+#   ping_optional, tcp_optional, udp_optional, http_optional, https_optional, dns_optional,
+#   minecraft_optional, bedrock_optional
 #   (ili dodajte optional = true bilo kojem standardnom tipu)
 #
 # Polja stavke [[sections.checks]]:
 #   name            — prikazani naziv
 #   host            — IP adresa, domena ili URL
 #   type            — vrsta senzora (vidi gore)
-#   port            — [neobvezno] port (obvezan za udp; automatski za tcp/http/https/dns)
+#   port            — [neobvezno] port (obvezan za udp; za ostale vrste automatski)
 #   timeout_ms      — [neobvezno] istek vremena u ms (zadano 3000)
 #   interval_sec    — [neobvezno] vlastiti interval provjere u sek (zadano: opći)
 #   fail_threshold  — [neobvezno] uzastopni padovi prije greške (zadano 1)
 #   warn_ms         — [neobvezno] prag upozorenja kašnjenja u ms
 #   expect_status   — [neobvezno, http/https] očekivani HTTP kod (100..599)
-#   expect_text     — [neobvezno, http/https] obvezni podniz u tijelu odgovora
+#   expect_text     — [neobvezno, http/https/tcp] obvezni podniz u tijelu odgovora
+#                     (tcp: u pozdravu koji servis prvi šalje, npr. SSH-2.0)
 #   detail_prefix   — [neobvezno, http/https] prefiks retka tijela za detalj pada
 #   cert_warn_days  — [neobvezno, https] upozorenje kad TLS certifikat istječe za < N dana
 #   expect_ip       — [neobvezno, dns] očekivane IPv4/IPv6 adrese odvojene zarezom
 #   payload_hex     — [neobvezno, udp] hex sadržaj UDP datagrama (zadano prazno)
+#   ping_count      — [neobvezno, ping] paketa po provjeri (2..10) za gubitak paketa
+#   snoozed_until   — [neobvezno] unix vrijeme kraja pauze hosta (iz kontekstnog izbornika)
 #   optional        — [neobvezno] true = nekritični čvor (zadano false)
 #   notify          — [neobvezno] true = skočne obavijesti pri promjeni stanja (zadano false)
 # ============================================================================
@@ -279,6 +300,7 @@ impl CheckConfig {
                     | "https_optional"
                     | "dns_optional"
                     | "minecraft_optional"
+                    | "bedrock_optional"
             )
     }
 
@@ -292,6 +314,7 @@ impl CheckConfig {
             "https_optional" => "https",
             "dns_optional" => "dns",
             "minecraft_optional" => "minecraft",
+            "bedrock_optional" => "bedrock",
             other => other,
         }
     }
@@ -305,6 +328,7 @@ impl CheckConfig {
                 "http" | "tcp" => 80,
                 "dns" => 53,
                 "minecraft" => crate::checks::minecraft::DEFAULT_PORT,
+                "bedrock" => crate::checks::bedrock::DEFAULT_PORT,
                 _ => 0,
             },
         }

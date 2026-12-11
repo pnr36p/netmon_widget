@@ -3,7 +3,7 @@
 //! Speaks the Server List Ping protocol of 1.7+ servers: handshake with next state "status",
 //! status request, then ping/pong for the round trip. Without an explicit port the
 //! `_minecraft._tcp.<host>` SRV record is honoured as the game client does, else port 25565.
-//! Bedrock servers use RakNet over UDP and are probed with the `udp` check instead.
+//! Bedrock Edition is probed by `bedrock.rs` (NetherNet LAN discovery).
 
 use super::Probe;
 use serde_json::Value;
@@ -99,7 +99,7 @@ async fn read_packet<R: AsyncRead + Unpin>(r: &mut R) -> Result<(i32, Vec<u8>), 
 }
 
 /// Drops `§x` formatting codes that servers put into version names and player lists.
-fn strip_formatting(s: &str) -> String {
+pub(super) fn strip_formatting(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
@@ -112,7 +112,7 @@ fn strip_formatting(s: &str) -> String {
     out.trim().to_string()
 }
 
-fn truncate_chars(s: &str, max: usize) -> String {
+pub(super) fn truncate_chars(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.to_string()
     } else {
@@ -190,7 +190,7 @@ fn socket_addr(host: &str, port: u16) -> String {
     }
 }
 
-fn round_ms(d: Duration) -> u64 {
+pub(super) fn round_ms(d: Duration) -> u64 {
     ((d.as_micros() + 500) / 1000) as u64
 }
 

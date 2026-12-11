@@ -1,3 +1,4 @@
+pub mod bedrock;
 pub mod dns;
 pub mod https;
 pub mod minecraft;
@@ -72,6 +73,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
             .await
             .map(|()| Probe::default()),
         "minecraft" => minecraft::status(&host, cfg.port, timeout).await,
+        "bedrock" => bedrock::status(&host, port, timeout).await,
         other => Err(format!("unknown check type: {}", other)),
     };
     let elapsed_ms = ((start.elapsed().as_micros() + 500) / 1000) as u64;

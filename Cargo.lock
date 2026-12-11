@@ -1585,6 +1585,7 @@ dependencies = [
 name = "netmon_widget"
 version = "0.1.7"
 dependencies = [
+ "aws-lc-rs",
  "chrono",
  "eframe",
  "egui",

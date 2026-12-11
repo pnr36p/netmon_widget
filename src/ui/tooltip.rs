@@ -31,7 +31,7 @@ fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
 fn detail_label(kind: &str, lang: Language) -> &'static str {
     let s = tr(lang);
     match kind {
-        "minecraft" => s.tt_mc_players_version,
+        "minecraft" | "bedrock" => s.tt_mc_players_version,
         "tcp" => s.tt_banner,
         _ => s.tt_details,
     }
