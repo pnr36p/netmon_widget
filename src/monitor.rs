@@ -234,14 +234,20 @@ pub fn snap_to_work_area(pos: Pos2, size: Vec2, work: &Rect) -> Pos2 {
 /// `saved_pos` is absolute in virtual-desktop coordinates, so when the topology changes
 /// (e.g. the primary display is off at boot) the same monitor gets another origin and
 /// the old point lands outside it; clamping it would pin the window to an edge.
-/// In that case the monitor-relative `rel_pos` is used instead.
+/// With the monitor's `origin` from save time the point moves along with the monitor; without
+/// it (older configs) the monitor-relative `rel_pos` is used when the point is off the monitor.
 pub fn restore_pos_on_monitor(
     saved_pos: Pos2,
+    origin: Option<[f32; 2]>,
     rel_pos: Option<[f32; 2]>,
     size: Vec2,
     mon: &MonitorInfo,
     threshold: f32,
 ) -> Pos2 {
+    let saved_pos = match origin {
+        Some([ox, oy]) => saved_pos + (mon.monitor_rect.min - Pos2::new(ox, oy)),
+        None => saved_pos,
+    };
     if !mon.monitor_rect.contains(saved_pos) {
         if let Some(rel) = rel_pos {
             return pos_from_rel(rel, size, &mon.work_rect);
@@ -428,6 +434,7 @@ mod tests {
         let size = Vec2::new(191.0, 1187.0);
         let pos = restore_pos_on_monitor(
             Pos2::new(6209.0, 563.0),
+            None,
             Some([1.0, 0.0]),
             size,
             &mon,
@@ -437,12 +444,43 @@ mod tests {
     }
 
     #[test]
+    fn restore_follows_monitor_origin_exactly() {
+        // Saved free-floating at (500, 300) inside a laptop at (3840, 562); the monitor then
+        // moves slightly (to (3840, 400)), so the old point would still be on it: only the
+        // stored origin tells that the window must move up by 162 px too.
+        let mon = laptop_at(Pos2::new(3840.0, 400.0));
+        let size = Vec2::new(191.0, 600.0);
+        let pos = restore_pos_on_monitor(
+            Pos2::new(4340.0, 862.0),
+            Some([3840.0, 562.0]),
+            Some([0.2, 0.3]),
+            size,
+            &mon,
+            SNAP_THRESHOLD * 1.5,
+        );
+        assert_eq!(pos, Pos2::new(4340.0, 700.0));
+
+        // Same monitor became primary at (0, 0): shifted, not clamped or approximated
+        let mon = laptop_at(Pos2::ZERO);
+        let pos = restore_pos_on_monitor(
+            Pos2::new(4340.0, 862.0),
+            Some([3840.0, 562.0]),
+            Some([0.2, 0.3]),
+            size,
+            &mon,
+            SNAP_THRESHOLD * 1.5,
+        );
+        assert_eq!(pos, Pos2::new(500.0, 300.0));
+    }
+
+    #[test]
     fn restore_uses_rel_pos_when_monitor_origin_moved() {
         // Primary display off at boot: the same laptop panel becomes primary at (0, 0)
         let mon = laptop_at(Pos2::ZERO);
         let size = Vec2::new(191.0, 1187.0);
         let pos = restore_pos_on_monitor(
             Pos2::new(6209.0, 563.0),
+            None,
             Some([1.0, 0.0]),
             size,
             &mon,

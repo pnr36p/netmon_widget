@@ -81,6 +81,7 @@ pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
                 let phys_size = target_size * mon.scale;
                 let p = crate::monitor::restore_pos_on_monitor(
                     Pos2::new(saved_pos[0], saved_pos[1]),
+                    state.config.monitor_origin,
                     state.config.rel_pos,
                     phys_size,
                     mon,
@@ -446,6 +447,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                 if let Some(current_mon) = crate::monitor::best_monitor_for_rect(&monitors, &phys) {
                     state.config.monitor_id = Some(current_mon.id.clone());
                     state.config.window_pos = Some([phys.min.x, phys.min.y]);
+                    state.config.monitor_origin = Some([
+                        current_mon.monitor_rect.min.x,
+                        current_mon.monitor_rect.min.y,
+                    ]);
                     state.config.rel_pos = Some(crate::monitor::calculate_rel_pos(
                         phys.min,
                         phys.size(),
@@ -483,6 +488,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     };
                     let snapped = crate::monitor::restore_pos_on_monitor(
                         target_pos,
+                        state.config.monitor_origin,
                         state.config.rel_pos,
                         phys_size,
                         orig_mon,
@@ -532,6 +538,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     // WM_MOVING уже аккуратно прилепил окно, если edge_snapping включён — просто фиксируем точные координаты
                     state.config.monitor_id = Some(current_mon.id.clone());
                     state.config.window_pos = Some([phys.min.x, phys.min.y]);
+                    state.config.monitor_origin = Some([
+                        current_mon.monitor_rect.min.x,
+                        current_mon.monitor_rect.min.y,
+                    ]);
                     state.config.rel_pos = Some(crate::monitor::calculate_rel_pos(
                         phys.min,
                         phys.size(),

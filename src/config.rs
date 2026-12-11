@@ -434,6 +434,10 @@ pub struct AppConfig {
     pub monitor_id: Option<String>,
     #[serde(default)]
     pub rel_pos: Option<[f32; 2]>,
+    /// Top-left of `monitor_id` when `window_pos` was saved: when the monitor later sits elsewhere
+    /// in the virtual desktop, the position is shifted by the same amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor_origin: Option<[f32; 2]>,
     #[serde(default)]
     pub fallback_active: bool,
     #[serde(default)]
@@ -471,6 +475,7 @@ impl Default for AppConfig {
             edit_window_pos: None,
             monitor_id: None,
             rel_pos: None,
+            monitor_origin: None,
             fallback_active: false,
             sections: vec![],
         }
@@ -786,6 +791,7 @@ pub fn save_config(cfg: &AppConfig) {
                 disk_cfg.edit_window_pos = cfg.edit_window_pos;
                 disk_cfg.monitor_id = cfg.monitor_id.clone();
                 disk_cfg.rel_pos = cfg.rel_pos;
+                disk_cfg.monitor_origin = cfg.monitor_origin;
                 disk_cfg.fallback_active = cfg.fallback_active;
                 if disk_cfg.sections.is_empty() && !cfg.sections.is_empty() {
                     disk_cfg.sections = cfg.sections.clone();

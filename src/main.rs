@@ -270,6 +270,7 @@ fn main() -> eframe::Result<()> {
                 let pos = eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]);
                 let snapped = monitor::restore_pos_on_monitor(
                     pos,
+                    cfg.monitor_origin,
                     cfg.rel_pos,
                     phys_size,
                     target_mon,
@@ -318,6 +319,7 @@ fn main() -> eframe::Result<()> {
         if let Some(mon) = monitor::find_monitor(&monitors, cfg.monitor_id.as_deref().unwrap_or(""))
         {
             let phys_size = window_size * mon.scale;
+            cfg.monitor_origin = Some([mon.monitor_rect.min.x, mon.monitor_rect.min.y]);
             cfg.rel_pos = Some(monitor::calculate_rel_pos(
                 resolved_pos,
                 phys_size,
