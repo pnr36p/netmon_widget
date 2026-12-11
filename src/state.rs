@@ -431,6 +431,10 @@ impl AppState {
         let muted = self.is_notifications_muted();
         if let Some(sec) = self.sections.get_mut(section_idx) {
             if let Some(ch) = sec.checks.get_mut(check_idx) {
+                // A check snoozed while it was in flight: its result is no longer wanted.
+                if ch.config.is_snoozed() {
+                    return;
+                }
                 let prev_ok = ch.result.as_ref().map(|r| r.ok);
                 let threshold = ch.config.effective_fail_threshold();
                 ch.total_count = ch.total_count.saturating_add(1);
@@ -469,6 +473,36 @@ impl AppState {
                 ch.result = Some(res);
             }
         }
+    }
+
+    /// Stops polling a host for `minutes` (`u64::MAX` = until resumed, `0` = resume now).
+    /// A snoozed host is shown greyed out and counts neither as up nor as down.
+    pub fn snooze_check(&mut self, sec_idx: usize, chk_idx: usize, minutes: u64) {
+        let until = match minutes {
+            0 => None,
+            u64::MAX => Some(crate::config::SNOOZE_FOREVER),
+            m => Some(Local::now().timestamp() + (m.min(60 * 24 * 365) as i64) * 60),
+        };
+        let Some(cfg) = self
+            .config
+            .sections
+            .get_mut(sec_idx)
+            .and_then(|s| s.checks.get_mut(chk_idx))
+        else {
+            return;
+        };
+        cfg.snoozed_until = until;
+        if let Some(ch) = self
+            .sections
+            .get_mut(sec_idx)
+            .and_then(|s| s.checks.get_mut(chk_idx))
+        {
+            ch.config.snoozed_until = until;
+            ch.consecutive_failures = 0;
+            // After a pause the old status is stale: show "pending" until the next check.
+            ch.result = None;
+        }
+        self.sync_config_to_disk();
     }
 
     pub fn save_settings_to_disk(&mut self) {
@@ -643,7 +677,7 @@ impl AppState {
         let mut any_err = false;
         let mut any_pending = false;
         for sec in &self.sections {
-            for ch in &sec.checks {
+            for ch in sec.checks.iter().filter(|c| !c.config.is_snoozed()) {
                 let opt = ch.config.is_optional();
                 match &ch.result {
                     Some(r) if r.ok => {}
@@ -676,7 +710,7 @@ impl AppState {
         let mut down_critical_names = Vec::new();
 
         for sec in &self.sections {
-            for ch in &sec.checks {
+            for ch in sec.checks.iter().filter(|c| !c.config.is_snoozed()) {
                 total_count += 1;
                 let opt = ch.config.is_optional();
                 if let Some(r) = &ch.result {
@@ -812,6 +846,58 @@ mod tests {
         assert_eq!(summary.optional_down_count, 1);
         assert!(summary.down_critical_names.is_empty());
         assert_eq!(st.error_count(), 0);
+    }
+
+    #[test]
+    fn snoozed_check_is_ignored_until_resumed() {
+        let cfg = AppConfig {
+            sections: vec![make_section(
+                "LAN",
+                vec![
+                    make_check("Router", "ping", false),
+                    make_check("Desktop", "ping", false),
+                ],
+            )],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        st.apply_result(0, 0, make_res(true));
+        st.apply_result(0, 1, make_res(false));
+        assert_eq!(st.overall_status(), OverallStatus::Error);
+
+        // Snoozed: neither down nor counted, and late results are dropped
+        st.snooze_check(0, 1, 60);
+        assert!(st.sections[0].checks[1].config.is_snoozed());
+        assert!(st.config.sections[0].checks[1].snoozed_until.is_some());
+        st.apply_result(0, 1, make_res(false));
+        assert!(st.sections[0].checks[1].result.is_none());
+        let summary = st.status_summary();
+        assert_eq!(summary.overall, OverallStatus::Ok);
+        assert_eq!((summary.online_count, summary.total_count), (1, 1));
+
+        st.snooze_check(0, 1, u64::MAX);
+        assert_eq!(
+            st.config.sections[0].checks[1].snoozed_until,
+            Some(crate::config::SNOOZE_FOREVER)
+        );
+
+        // Resumed: pending until the next result, then counted again
+        st.snooze_check(0, 1, 0);
+        assert!(!st.sections[0].checks[1].config.is_snoozed());
+        assert_eq!(st.overall_status(), OverallStatus::Pending);
+        st.apply_result(0, 1, make_res(false));
+        assert_eq!(st.overall_status(), OverallStatus::Error);
+    }
+
+    #[test]
+    fn expired_snooze_no_longer_applies() {
+        let mut chk = make_check("Desktop", "ping", false);
+        chk.snoozed_until = Some(Local::now().timestamp() - 1);
+        assert!(!chk.is_snoozed());
+        let toml_src = toml::to_string(&chk).unwrap();
+        assert!(toml_src.contains("snoozed_until"));
+        chk.snoozed_until = None;
+        assert!(!toml::to_string(&chk).unwrap().contains("snoozed_until"));
     }
 
     #[test]

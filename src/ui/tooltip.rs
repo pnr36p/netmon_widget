@@ -91,6 +91,40 @@ fn build_content(
         None
     };
 
+    let now = chrono::Local::now();
+    if let Some(end) = check.config.snooze_end_at(now.timestamp()) {
+        let until = chrono::DateTime::from_timestamp(end, 0)
+            .filter(|_| end != crate::config::SNOOZE_FOREVER)
+            .map(|t| t.with_timezone(&chrono::Local));
+        let status_line = match until {
+            Some(t) => {
+                let fmt = if t.date_naive() == now.date_naive() {
+                    "%H:%M"
+                } else {
+                    "%d.%m %H:%M"
+                };
+                format!(
+                    "{} {}",
+                    s.tt_status_snoozed,
+                    s.tt_snoozed_until
+                        .replacen("{}", &t.format(fmt).to_string(), 1)
+                )
+            }
+            None => s.tt_status_snoozed.to_string(),
+        };
+        return TooltipContent {
+            title_line,
+            optional_tag,
+            target_line,
+            status_line,
+            status_color: colors.pending,
+            detail_line: None,
+            error_line: None,
+            stats_line: None,
+            uptime_line,
+        };
+    }
+
     match &check.result {
         Some(res) if res.ok => {
             let ms_str = res
@@ -858,5 +892,26 @@ mod tests {
             &crate::theme::CLASSIC_DARK.popup,
         );
         assert_eq!(down.detail_line, None);
+    }
+
+    #[test]
+    fn tooltip_shows_snooze_state() {
+        let cfg = CheckConfig {
+            name: "Desktop".into(),
+            host: "10.0.0.5".into(),
+            kind: "ping".into(),
+            snoozed_until: Some(crate::config::SNOOZE_FOREVER),
+            ..Default::default()
+        };
+        let st = CheckState::new(cfg);
+        let colors = &crate::theme::CLASSIC_DARK.popup;
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert_eq!(tip.status_line, "Status: Snoozed");
+        assert_eq!(tip.status_color, colors.pending);
+
+        let mut st = st;
+        st.config.snoozed_until = Some(Local::now().timestamp() + 3600);
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert!(tip.status_line.starts_with("Status: Snoozed until "));
     }
 }

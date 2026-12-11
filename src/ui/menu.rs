@@ -492,6 +492,7 @@ pub mod native {
             name: &'a str,
             sec_name: &'a str,
             is_http: bool,
+            snoozed: bool,
         },
     }
 
@@ -503,6 +504,8 @@ pub mod native {
         OpenInBrowser(usize, usize),
         DiagPing(usize, usize),
         DiagTracert(usize, usize),
+        /// Minutes; `0` resumes, `u64::MAX` snoozes until resumed.
+        SnoozeCheck(usize, usize, u64),
         AddCheck(usize),
         DeleteCheck(usize, usize),
         AddGroup,
@@ -637,6 +640,7 @@ pub mod native {
                     name,
                     sec_name,
                     is_http,
+                    snoozed,
                 } => {
                     let edit_lbl = s.menu_edit_host.replace("{}", name);
                     let clone_lbl = s.menu_clone_host.replace("{}", name);
@@ -681,6 +685,32 @@ pub mod native {
                         false,
                         NativeMenuAction::DiagTracert(sec_idx, chk_idx),
                     );
+                    let sub_snooze = CreatePopupMenu();
+                    if !sub_snooze.is_null() {
+                        if snoozed {
+                            mb.add_item(
+                                sub_snooze,
+                                s.menu_snooze_resume,
+                                false,
+                                NativeMenuAction::SnoozeCheck(sec_idx, chk_idx, 0),
+                            );
+                            mb.add_sep(sub_snooze);
+                        }
+                        for (label, minutes) in [
+                            (s.menu_mute_1h, 60),
+                            (s.menu_snooze_4h, 4 * 60),
+                            (s.menu_snooze_12h, 12 * 60),
+                            (s.menu_mute_forever, u64::MAX),
+                        ] {
+                            mb.add_item(
+                                sub_snooze,
+                                label,
+                                false,
+                                NativeMenuAction::SnoozeCheck(sec_idx, chk_idx, minutes),
+                            );
+                        }
+                        mb.add_popup(hmenu, sub_snooze, s.menu_snooze_sub.to_string());
+                    }
                     mb.add_sep(hmenu);
                     let add_in = s.menu_add_host_in_group.replace("{}", sec_name);
                     mb.add_item(hmenu, &add_in, false, NativeMenuAction::AddCheck(sec_idx));

@@ -213,7 +213,12 @@ pub struct CheckConfig {
     pub detail_prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_hex: Option<String>,
+    /// Unix time until which the host is neither polled nor counted; `SNOOZE_FOREVER` = until resumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<i64>,
 }
+
+pub const SNOOZE_FOREVER: i64 = i64::MAX;
 
 impl Default for CheckConfig {
     fn default() -> Self {
@@ -234,11 +239,22 @@ impl Default for CheckConfig {
             cert_warn_days: None,
             detail_prefix: None,
             payload_hex: None,
+            snoozed_until: None,
         }
     }
 }
 
 impl CheckConfig {
+    /// End of an active snooze at unix time `now_ts` (`SNOOZE_FOREVER` when open-ended).
+    pub fn snooze_end_at(&self, now_ts: i64) -> Option<i64> {
+        self.snoozed_until.filter(|&t| t > now_ts)
+    }
+
+    pub fn is_snoozed(&self) -> bool {
+        self.snooze_end_at(chrono::Local::now().timestamp())
+            .is_some()
+    }
+
     /// Некритичная проверка: при недоступности помечается жёлтым значком вместо красного креста
     /// и не переводит общую иконку трея в состояние ошибки.
     pub fn is_optional(&self) -> bool {
@@ -604,6 +620,11 @@ pub fn export_network_csv(
 /// Портативный путь к конфигу: всегда рядом с exe (чтобы две копии из разных папок не мешали друг другу).
 /// При запуске из target/(debug|release) через cargo допускается чтение из рабочей директории.
 pub fn config_path() -> PathBuf {
+    // Tests run from target/ and would otherwise find the real config in the working directory.
+    if cfg!(test) {
+        return std::env::temp_dir()
+            .join(format!("netmon_widget_test_{}.toml", std::process::id()));
+    }
     let dir = exe_dir();
     let exe_cfg = dir.join("netmon_widget.toml");
     if exe_cfg.exists() {

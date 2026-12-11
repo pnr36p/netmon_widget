@@ -1,5 +1,5 @@
 use crate::checks;
-use crate::config::AppConfig;
+use crate::config::{AppConfig, SNOOZE_FOREVER};
 use crate::history::check_history_key;
 use crate::state::CheckUpdate;
 use std::collections::HashMap;
@@ -49,9 +49,16 @@ pub fn spawn_scheduler(
             let now = Instant::now();
 
             if !force_all {
+                let now_ts = chrono::Local::now().timestamp();
                 let mut next_due: Option<Instant> = None;
                 for (si, section) in current_cfg.sections.iter().enumerate() {
                     for (ci, check) in section.checks.iter().enumerate() {
+                        // A snoozed check wakes the loop when its snooze ends, not before.
+                        let wake = match check.snooze_end_at(now_ts) {
+                            Some(SNOOZE_FOREVER) => continue,
+                            Some(end) => Some(now + Duration::from_secs((end - now_ts) as u64)),
+                            None => None,
+                        };
                         let key = (si, ci, check_history_key(check));
                         let eff = Duration::from_secs(
                             check.effective_interval_sec(current_cfg.interval_sec),
@@ -60,6 +67,7 @@ pub fn spawn_scheduler(
                             Some(&prev) => prev + eff,
                             None => now,
                         };
+                        let due = wake.map_or(due, |w| due.max(w));
                         next_due = Some(match next_due {
                             Some(cur) => cur.min(due),
                             None => due,
@@ -106,10 +114,14 @@ pub fn spawn_scheduler(
             });
 
             let check_now = Instant::now();
+            let check_now_ts = chrono::Local::now().timestamp();
             let mut due_items = Vec::new();
 
             for (si, section) in active_cfg.sections.iter().enumerate() {
                 for (ci, check) in section.checks.iter().enumerate() {
+                    if check.snooze_end_at(check_now_ts).is_some() {
+                        continue;
+                    }
                     let key_str = check_history_key(check);
                     let key = (si, ci, key_str.clone());
                     let eff =

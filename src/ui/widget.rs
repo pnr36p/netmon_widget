@@ -256,6 +256,9 @@ pub fn handle_menu_action(
                 }
             }
         }
+        NativeMenuAction::SnoozeCheck(sec_idx, chk_idx, minutes) => {
+            state.snooze_check(sec_idx, chk_idx, minutes);
+        }
         NativeMenuAction::AddCheck(sec_idx) => {
             let safe_sec = sec_idx.min(state.config.sections.len().saturating_sub(1));
             state.open_edit_host(EditHostState::new_in_section(safe_sec));
@@ -844,7 +847,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     let mut has_crit_err = false;
                     let mut has_warn = false;
                     let mut has_pending = false;
-                    for ch in &section.checks {
+                    for ch in section.checks.iter().filter(|c| !c.config.is_snoozed()) {
                         match &ch.result {
                             Some(r) if r.ok => {
                                 if ch.has_warning() {
@@ -922,19 +925,22 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             hovered_tooltip = Some((check.clone(), row_rect));
                         }
 
+                        let snoozed = check.config.is_snoozed();
                         let lat_fs = (fs - 1.5).max(8.5);
-                        let latency_label =
-                            if state.config.show_latency_in_list && row_rect.width() >= 145.0 {
-                                check.result.as_ref().and_then(|r| {
-                                    if r.ok {
-                                        r.latency_ms.map(|ms| format!("{}ms", ms))
-                                    } else {
-                                        None
-                                    }
-                                })
-                            } else {
-                                None
-                            };
+                        let latency_label = if state.config.show_latency_in_list
+                            && row_rect.width() >= 145.0
+                            && !snoozed
+                        {
+                            check.result.as_ref().and_then(|r| {
+                                if r.ok {
+                                    r.latency_ms.map(|ms| format!("{}ms", ms))
+                                } else {
+                                    None
+                                }
+                            })
+                        } else {
+                            None
+                        };
                         let lat_width = if let Some(ref lbl) = latency_label {
                             ui.painter()
                                 .layout_no_wrap(
@@ -959,7 +965,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             Align2::LEFT_CENTER,
                             display_name,
                             FontId::proportional(fs),
-                            pal.host_text,
+                            if snoozed {
+                                pal.host_text.gamma_multiply(0.5)
+                            } else {
+                                pal.host_text
+                            },
                         );
 
                         if let Some(lbl) = latency_label {
@@ -980,6 +990,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                         // 3D-иконка статуса справа
                         let icon_center = Pos2::new(row_rect.right() - 13.0, row_rect.center().y);
                         match &check.result {
+                            _ if snoozed => {
+                                draw_snoozed_icon(ui.painter(), icon_center);
+                            }
                             Some(res) if res.ok && check.has_warning() => {
                                 draw_glossy_optional_offline(ui.painter(), icon_center);
                             }
@@ -1226,6 +1239,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             state.sections[si].checks[ci].config.base_kind(),
                             "http" | "https"
                         );
+                        let snoozed = state.sections[si].checks[ci].config.is_snoozed();
                         crate::ui::menu::native::show_popup(
                             menu_opts,
                             crate::ui::menu::native::MenuTarget::Check {
@@ -1234,6 +1248,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                                 name: &name,
                                 sec_name: &sec_name,
                                 is_http,
+                                snoozed,
                             },
                         )
                     } else if let Some(si) = hit_section {
@@ -1437,6 +1452,18 @@ fn draw_pending_icon(painter: &egui::Painter, center: Pos2) {
     let stroke = Stroke::new(1.2, Color32::from_rgb(0x88, 0x88, 0x88));
     painter.circle_stroke(center, 3.5, stroke);
     painter.circle_filled(center, 1.2, Color32::from_rgb(0xC0, 0xC0, 0xC0));
+}
+
+/// Grey pause bars for a snoozed host.
+fn draw_snoozed_icon(painter: &egui::Painter, center: Pos2) {
+    let color = Color32::from_rgb(0x88, 0x88, 0x88);
+    for dx in [-1.8, 1.8] {
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(center.x + dx, center.y), Vec2::new(1.8, 7.0)),
+            0.5,
+            color,
+        );
+    }
 }
 
 #[derive(Clone, Copy)]

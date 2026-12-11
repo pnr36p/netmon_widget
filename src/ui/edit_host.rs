@@ -778,10 +778,11 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         cert_warn_days,
         detail_prefix,
         payload_hex,
+        snoozed_until: None,
     })
 }
 
-fn apply_edit(state: &mut AppState, edit: &EditHostState, new_chk: CheckConfig) {
+fn apply_edit(state: &mut AppState, edit: &EditHostState, mut new_chk: CheckConfig) {
     let dest_idx = edit
         .target_section_idx
         .min(state.config.sections.len().saturating_sub(1));
@@ -814,6 +815,8 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, new_chk: CheckConfig) 
         || old_chk.cert_warn_days != new_chk.cert_warn_days
         || old_chk.detail_prefix != new_chk.detail_prefix
         || old_chk.payload_hex != new_chk.payload_hex;
+    // The dialog does not show the snooze: editing a host keeps it.
+    new_chk.snoozed_until = old_chk.snoozed_until;
 
     if dest_idx == edit.section_idx {
         state.config.sections[edit.section_idx].checks[edit.check_idx] = new_chk.clone();
