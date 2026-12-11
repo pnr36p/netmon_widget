@@ -213,6 +213,13 @@ pub struct CheckConfig {
     pub detail_prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_hex: Option<String>,
+    /// Echoes per ping check (2..=10) to measure packet loss; unset = one echo.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_u32",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ping_count: Option<u32>,
     /// Unix time until which the host is neither polled nor counted; `SNOOZE_FOREVER` = until resumed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<i64>,
@@ -239,6 +246,7 @@ impl Default for CheckConfig {
             cert_warn_days: None,
             detail_prefix: None,
             payload_hex: None,
+            ping_count: None,
             snoozed_until: None,
         }
     }

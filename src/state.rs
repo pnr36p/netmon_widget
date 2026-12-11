@@ -8,6 +8,8 @@ pub struct CheckResult {
     pub cert_days_left: Option<u32>,
     /// Check-specific facts for the tooltip (players and version, banner line, ...).
     pub detail: Option<String>,
+    /// `(received, sent)` when the check sent a ping series.
+    pub packets: Option<(u32, u32)>,
     pub error: Option<String>,
     pub timestamp: DateTime<Local>,
 }
@@ -52,8 +54,15 @@ impl CheckState {
             .is_some_and(|r| r.ok && r.cert_days_left.is_some_and(|d| d < warn_days))
     }
 
+    /// Some echoes of a ping series went unanswered while the host is still up.
+    pub fn has_packet_loss(&self) -> bool {
+        self.result
+            .as_ref()
+            .is_some_and(|r| r.ok && r.packets.is_some_and(|(rcv, sent)| rcv < sent))
+    }
+
     pub fn has_warning(&self) -> bool {
-        self.is_high_latency() || self.is_cert_expiring_soon()
+        self.is_high_latency() || self.is_cert_expiring_soon() || self.has_packet_loss()
     }
 }
 
@@ -86,6 +95,7 @@ pub struct EditHostState {
     pub cert_warn_days_str: String,
     pub expect_ip: String,
     pub payload_hex: String,
+    pub ping_count_str: String,
     pub error_msg: Option<String>,
 }
 
@@ -132,6 +142,11 @@ impl EditHostState {
                 .unwrap_or_default(),
             expect_ip: check.config.expect_ip.clone().unwrap_or_default(),
             payload_hex: check.config.payload_hex.clone().unwrap_or_default(),
+            ping_count_str: check
+                .config
+                .ping_count
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
             error_msg: None,
         }
     }
@@ -165,6 +180,7 @@ impl EditHostState {
             cert_warn_days_str: String::new(),
             expect_ip: String::new(),
             payload_hex: String::new(),
+            ping_count_str: String::new(),
             error_msg: None,
         }
     }
@@ -818,6 +834,7 @@ mod tests {
             latency_ms: if ok { Some(2) } else { None },
             cert_days_left: None,
             detail: None,
+            packets: None,
             error: if ok { None } else { Some("Timeout".into()) },
             timestamp: Local::now(),
         }
@@ -1162,6 +1179,7 @@ type = "ping"
                 latency_ms: Some(150),
                 cert_days_left: None,
                 detail: None,
+                packets: None,
                 error: None,
                 timestamp: Local::now(),
             },

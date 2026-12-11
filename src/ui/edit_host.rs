@@ -235,6 +235,16 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 );
                                 ui.end_row();
 
+                                if edit.base_kind == "ping" {
+                                    ui.label(s.field_ping_count);
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.ping_count_str)
+                                            .desired_width(120.0)
+                                            .hint_text(s.hint_default_1),
+                                    );
+                                    ui.end_row();
+                                }
+
                                 if edit.base_kind == "dns" {
                                     ui.label(s.field_expect_ip);
                                     ui.add(
@@ -755,6 +765,22 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         }
     };
 
+    let ping_count = if edit.base_kind != "ping" {
+        None
+    } else {
+        let pc_trim = edit.ping_count_str.trim();
+        if pc_trim.is_empty() {
+            None
+        } else {
+            let v = pc_trim
+                .parse::<u32>()
+                .ok()
+                .filter(|v| (1..=crate::checks::ping::MAX_PING_COUNT).contains(v))
+                .ok_or_else(|| s.err_invalid_ping_count.to_string())?;
+            Some(v).filter(|&v| v > 1)
+        }
+    };
+
     let kind = if edit.optional {
         format!("{}_optional", edit.base_kind)
     } else {
@@ -778,6 +804,7 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         cert_warn_days,
         detail_prefix,
         payload_hex,
+        ping_count,
         snoozed_until: None,
     })
 }
@@ -920,6 +947,41 @@ mod tests {
         assert_eq!(udp_cfg.kind, "udp_optional");
         assert_eq!(udp_cfg.port, Some(53));
         assert_eq!(udp_cfg.payload_hex.as_deref(), Some("00 01"));
+    }
+
+    #[test]
+    fn ping_count_is_validated_and_one_means_unset() {
+        let mut edit = EditHostState::new_in_section(0);
+        edit.name = "GW".into();
+        edit.host = "192.168.4.1".into();
+        for bad in ["0", "11", "x"] {
+            edit.ping_count_str = bad.into();
+            assert!(build_updated_config(&edit, Language::En).is_err(), "{bad}");
+        }
+        edit.ping_count_str = "1".into();
+        assert_eq!(
+            build_updated_config(&edit, Language::En)
+                .unwrap()
+                .ping_count,
+            None
+        );
+        edit.ping_count_str = "4".into();
+        assert_eq!(
+            build_updated_config(&edit, Language::En)
+                .unwrap()
+                .ping_count,
+            Some(4)
+        );
+
+        // Not a ping check: the field is ignored
+        edit.base_kind = "tcp".into();
+        edit.ping_count_str = "x".into();
+        assert_eq!(
+            build_updated_config(&edit, Language::En)
+                .unwrap()
+                .ping_count,
+            None
+        );
     }
 
     fn parts(https: Option<bool>, host: &str, port: Option<u16>) -> Option<TargetParts> {

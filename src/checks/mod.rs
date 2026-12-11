@@ -16,6 +16,8 @@ pub struct Probe {
     pub latency_ms: Option<u64>,
     pub cert_days_left: Option<u32>,
     pub detail: Option<String>,
+    /// `(received, sent)` of a ping series.
+    pub packets: Option<(u32, u32)>,
 }
 
 pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
@@ -26,10 +28,19 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
     let timeout = std::time::Duration::from_millis(cfg.timeout_ms);
 
     let outcome: Result<Probe, String> = match kind {
-        "ping" => ping::ping(&host, timeout).await.map(|ms| Probe {
-            latency_ms: Some(ms),
-            ..Default::default()
-        }),
+        "ping" => match cfg.ping_count.filter(|&n| n > 1) {
+            Some(count) => ping::ping_series(&host, count, timeout)
+                .await
+                .map(|s| Probe {
+                    latency_ms: Some(s.avg_ms),
+                    packets: Some((s.received, s.sent)),
+                    ..Default::default()
+                }),
+            None => ping::ping(&host, timeout).await.map(|ms| Probe {
+                latency_ms: Some(ms),
+                ..Default::default()
+            }),
+        },
         "https" | "http" => {
             let tls = kind == "https";
             https::check(
@@ -68,6 +79,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
             latency_ms: Some(probe.latency_ms.unwrap_or(elapsed_ms)),
             cert_days_left: probe.cert_days_left,
             detail: probe.detail,
+            packets: probe.packets,
             error: None,
             timestamp: chrono::Local::now(),
         },
@@ -76,6 +88,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
             latency_ms: None,
             cert_days_left: None,
             detail: None,
+            packets: None,
             error: Some(e),
             timestamp: chrono::Local::now(),
         },

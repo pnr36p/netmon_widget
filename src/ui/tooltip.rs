@@ -150,11 +150,20 @@ fn build_content(
             } else {
                 colors.ok
             };
-            let detail_line = res
-                .detail
-                .as_deref()
-                .filter(|d| !d.trim().is_empty())
-                .map(|d| format!("{}: {}", detail_label(check.config.base_kind(), lang), d));
+            let detail_line = match res.packets {
+                Some((received, sent)) if sent > 0 => Some(format!(
+                    "{}: {}% ({}/{})",
+                    s.tt_packet_loss,
+                    (sent - received.min(sent)) * 100 / sent,
+                    received,
+                    sent
+                )),
+                _ => res
+                    .detail
+                    .as_deref()
+                    .filter(|d| !d.trim().is_empty())
+                    .map(|d| format!("{}: {}", detail_label(check.config.base_kind(), lang), d)),
+            };
             TooltipContent {
                 title_line,
                 optional_tag,
@@ -829,6 +838,7 @@ mod tests {
             latency_ms: Some(42),
             cert_days_left: Some(9),
             detail: None,
+            packets: None,
             error: None,
             timestamp: Local::now(),
         });
@@ -868,6 +878,7 @@ mod tests {
             latency_ms: Some(12),
             cert_days_left: None,
             detail: Some("3/20 (Steve, Alex) • 1.21.4".into()),
+            packets: None,
             error: None,
             timestamp: Local::now(),
         });
@@ -892,6 +903,36 @@ mod tests {
             &crate::theme::CLASSIC_DARK.popup,
         );
         assert_eq!(down.detail_line, None);
+    }
+
+    #[test]
+    fn tooltip_shows_packet_loss_as_warning() {
+        let cfg = CheckConfig {
+            name: "GW".into(),
+            host: "192.168.4.1".into(),
+            kind: "ping".into(),
+            ping_count: Some(4),
+            ..Default::default()
+        };
+        let mut st = CheckState::new(cfg);
+        st.result = Some(CheckResult {
+            ok: true,
+            latency_ms: Some(3),
+            cert_days_left: None,
+            detail: None,
+            packets: Some((3, 4)),
+            error: None,
+            timestamp: Local::now(),
+        });
+        let colors = &crate::theme::CLASSIC_DARK.popup;
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert_eq!(tip.detail_line.as_deref(), Some("Packet loss: 25% (3/4)"));
+        assert_eq!(tip.status_color, colors.warn);
+
+        st.result.as_mut().unwrap().packets = Some((4, 4));
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert_eq!(tip.detail_line.as_deref(), Some("Packet loss: 0% (4/4)"));
+        assert_eq!(tip.status_color, colors.ok);
     }
 
     #[test]

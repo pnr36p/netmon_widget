@@ -96,10 +96,102 @@ pub async fn ping(host: &str, timeout: Duration) -> Result<u64, String> {
     let ip = resolve_ipv4(host, timeout)
         .await
         .ok_or_else(|| "cannot resolve IPv4".to_string())?;
+    ping_ip(ip, timeout).await
+}
+
+#[cfg(target_os = "windows")]
+async fn ping_ip(ip: Ipv4Addr, timeout: Duration) -> Result<u64, String> {
     let timeout_ms = timeout.as_millis().clamp(1, u32::MAX as u128) as u32;
     tokio::task::spawn_blocking(move || ping_windows(ip, timeout_ms))
         .await
         .map_err(|e| format!("join error: {}", e))?
+}
+
+pub const MAX_PING_COUNT: u32 = 10;
+/// Gap between echoes of one series: spread out like `ping`, yet the whole series costs about
+/// one timeout, not `count` of them, so a lossy host does not hold up the polling cycle.
+const SERIES_GAP: Duration = Duration::from_millis(100);
+
+/// Outcome of a ping series: the average round trip of the replies and how many came back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Series {
+    pub avg_ms: u64,
+    pub received: u32,
+    pub sent: u32,
+}
+
+/// Sends `count` echoes, `SERIES_GAP` apart, and succeeds if any reply arrives.
+pub async fn ping_series(host: &str, count: u32, timeout: Duration) -> Result<Series, String> {
+    let count = count.clamp(1, MAX_PING_COUNT);
+    let target = resolve_target(host, timeout).await?;
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for i in 0..count {
+        #[allow(clippy::clone_on_copy)] // `Target` is a `String` off Windows
+        let target = target.clone();
+        tasks.spawn(async move {
+            tokio::time::sleep(SERIES_GAP * i).await;
+            ping_target(target, timeout).await
+        });
+    }
+
+    let mut replies = Vec::with_capacity(count as usize);
+    let mut last_err = None;
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok(ms)) => replies.push(ms),
+            Ok(Err(e)) => last_err = Some(e),
+            Err(e) => last_err = Some(format!("join error: {}", e)),
+        }
+    }
+    summarize(&replies, count).ok_or_else(|| {
+        format!(
+            "{} (0/{})",
+            last_err.unwrap_or_else(|| "no reply".to_string()),
+            count
+        )
+    })
+}
+
+/// What one echo of a series is sent to: the address resolved once on Windows, the host
+/// name for the TCP fallback elsewhere.
+#[cfg(target_os = "windows")]
+type Target = Ipv4Addr;
+#[cfg(not(target_os = "windows"))]
+type Target = String;
+
+#[cfg(target_os = "windows")]
+async fn resolve_target(host: &str, timeout: Duration) -> Result<Target, String> {
+    resolve_ipv4(host, timeout)
+        .await
+        .ok_or_else(|| "cannot resolve IPv4".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn resolve_target(host: &str, _timeout: Duration) -> Result<Target, String> {
+    Ok(host.to_string())
+}
+
+#[cfg(target_os = "windows")]
+async fn ping_target(target: Target, timeout: Duration) -> Result<u64, String> {
+    ping_ip(target, timeout).await
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn ping_target(target: Target, timeout: Duration) -> Result<u64, String> {
+    ping(&target, timeout).await
+}
+
+fn summarize(replies: &[u64], sent: u32) -> Option<Series> {
+    if replies.is_empty() {
+        return None;
+    }
+    let n = replies.len() as u64;
+    Some(Series {
+        avg_ms: (replies.iter().sum::<u64>() + n / 2) / n,
+        received: n as u32,
+        sent,
+    })
 }
 
 #[cfg(target_os = "windows")]
@@ -155,4 +247,30 @@ pub async fn ping(host: &str, timeout: Duration) -> Result<u64, String> {
         }
     }
     Err("host unreachable (tcp fallback)".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summarize_averages_replies_and_counts_loss() {
+        assert_eq!(summarize(&[], 4), None);
+        assert_eq!(
+            summarize(&[10, 11, 14], 4),
+            Some(Series {
+                avg_ms: 12,
+                received: 3,
+                sent: 4
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn series_to_loopback_gets_every_reply() {
+        let s = ping_series("127.0.0.1", 3, Duration::from_millis(1000))
+            .await
+            .unwrap();
+        assert_eq!((s.received, s.sent), (3, 3));
+    }
 }
