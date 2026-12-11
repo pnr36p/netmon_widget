@@ -79,12 +79,12 @@ pub fn apply_minimized_visibility(ctx: &egui::Context, state: &mut AppState) {
         {
             if let Some(mon) = crate::monitor::find_monitor(&monitors, saved_id) {
                 let phys_size = target_size * mon.scale;
-                let p = crate::monitor::snap_to_work_area_with_threshold(
+                let p = crate::monitor::restore_pos_on_monitor(
                     Pos2::new(saved_pos[0], saved_pos[1]),
+                    state.config.rel_pos,
                     phys_size,
-                    &mon.work_rect,
+                    mon,
                     snap_thresh(mon.scale),
-                    true,
                 );
                 (p, mon.scale)
             } else if let Some(fb) = crate::monitor::primary_or_first(&monitors) {
@@ -478,12 +478,12 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     } else {
                         0.0
                     };
-                    let snapped = crate::monitor::snap_to_work_area_with_threshold(
+                    let snapped = crate::monitor::restore_pos_on_monitor(
                         target_pos,
+                        state.config.rel_pos,
                         phys_size,
-                        &orig_mon.work_rect,
+                        orig_mon,
                         thresh,
-                        true,
                     );
                     crate::platform::set_window_pos_physical(
                         snapped.x.round() as i32,

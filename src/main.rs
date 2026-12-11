@@ -268,12 +268,12 @@ fn main() -> eframe::Result<()> {
             if let Some(target_mon) = monitor::find_monitor(&monitors, saved_id) {
                 let phys_size = window_size * target_mon.scale;
                 let pos = eframe::egui::Pos2::new(saved_pos[0], saved_pos[1]);
-                let snapped = monitor::snap_to_work_area_with_threshold(
+                let snapped = monitor::restore_pos_on_monitor(
                     pos,
+                    cfg.rel_pos,
                     phys_size,
-                    &target_mon.work_rect,
+                    target_mon,
                     snap_thresh(target_mon.scale),
-                    true,
                 );
                 (snapped, saved_id.clone(), false)
             } else if let Some(fallback_mon) = monitor::primary_or_first(&monitors) {
