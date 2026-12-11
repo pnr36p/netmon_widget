@@ -17,6 +17,9 @@ fn kind_label(kind: &str, lang: Language) -> &'static str {
         ("dns", Language::Ru) => "dns (DNS-запрос)",
         ("dns", Language::En) => "dns (DNS query)",
         ("dns", Language::Hr) => "dns (DNS upit)",
+        ("minecraft", Language::Ru) => "minecraft (статус Java-сервера)",
+        ("minecraft", Language::En) => "minecraft (Java server status)",
+        ("minecraft", Language::Hr) => "minecraft (status Java poslužitelja)",
         _ => "ping (ICMP)",
     }
 }
@@ -154,7 +157,15 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                     .width(215.0)
                                     .selected_text(kind_label(&edit.base_kind, lang))
                                     .show_ui(ui, |ui| {
-                                        for k in ["ping", "tcp", "udp", "https", "http", "dns"] {
+                                        for k in [
+                                            "ping",
+                                            "tcp",
+                                            "udp",
+                                            "https",
+                                            "http",
+                                            "dns",
+                                            "minecraft",
+                                        ] {
                                             ui.selectable_value(
                                                 &mut edit.base_kind,
                                                 k.to_string(),

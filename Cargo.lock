@@ -1591,6 +1591,7 @@ dependencies = [
  "ipconfig",
  "reqwest",
  "serde",
+ "serde_json",
  "tokio",
  "toml",
  "trust-dns-resolver",

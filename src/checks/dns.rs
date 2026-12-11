@@ -206,6 +206,35 @@ pub fn verify_expected_ips(resolved: &[IpAddr], expect_ip: &str) -> Result<(), S
     ))
 }
 
+/// Resolver for lookups the checks make themselves: uncached, through the DNS servers the OS uses.
+fn uncached_resolver(timeout: Duration) -> TokioAsyncResolver {
+    let (sys_cfg, mut opts) = trust_dns_resolver::system_conf::read_system_conf()
+        .unwrap_or_else(|_| (ResolverConfig::default(), ResolverOpts::default()));
+    opts.cache_size = 0;
+    opts.use_hosts_file = false;
+    opts.timeout = timeout;
+    TokioAsyncResolver::tokio(resolver_config(&sys_cfg, 53), opts)
+}
+
+/// Target of the preferred SRV record for `name` (lowest priority, then highest weight).
+/// `None` when there is no record or the lookup fails: callers fall back to the plain host.
+pub async fn lookup_srv(name: &str, timeout: Duration) -> Option<(String, u16)> {
+    let resolver = uncached_resolver(timeout);
+    let lookup = tokio::time::timeout(timeout, resolver.srv_lookup(name))
+        .await
+        .ok()?
+        .ok()?;
+    let best = lookup
+        .iter()
+        .min_by_key(|r| (r.priority(), std::cmp::Reverse(r.weight())))?;
+    let target = best.target().to_utf8();
+    let target = target.trim_end_matches('.');
+    if target.is_empty() || best.port() == 0 {
+        return None;
+    }
+    Some((target.to_string(), best.port()))
+}
+
 pub async fn resolve(
     host: &str,
     port: u16,

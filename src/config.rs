@@ -254,6 +254,7 @@ impl CheckConfig {
                     | "http_optional"
                     | "https_optional"
                     | "dns_optional"
+                    | "minecraft_optional"
             )
     }
 
@@ -266,6 +267,7 @@ impl CheckConfig {
             "http_optional" => "http",
             "https_optional" => "https",
             "dns_optional" => "dns",
+            "minecraft_optional" => "minecraft",
             other => other,
         }
     }
@@ -278,6 +280,7 @@ impl CheckConfig {
                 "https" => 443,
                 "http" | "tcp" => 80,
                 "dns" => 53,
+                "minecraft" => crate::checks::minecraft::DEFAULT_PORT,
                 _ => 0,
             },
         }

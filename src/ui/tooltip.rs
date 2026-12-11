@@ -28,8 +28,12 @@ fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
 }
 
 /// Label for the check-specific `detail` line, which reads differently per check type.
-fn detail_label(_kind: &str, lang: Language) -> &'static str {
-    tr(lang).tt_details
+fn detail_label(kind: &str, lang: Language) -> &'static str {
+    let s = tr(lang);
+    match kind {
+        "minecraft" => s.tt_mc_players_version,
+        _ => s.tt_details,
+    }
 }
 
 fn build_content(
@@ -49,7 +53,8 @@ fn build_content(
     let proto = check.config.base_kind().to_uppercase();
     let eff_port = check.config.effective_port();
     let target_str = if eff_port > 0 && check.config.base_kind() != "ping" {
-        if check.config.base_kind() == "dns" && check.config.port.is_none() {
+        // Without a port DNS uses the system resolver and Minecraft an SRV record, if any.
+        if matches!(check.config.base_kind(), "dns" | "minecraft") && check.config.port.is_none() {
             check.config.host.clone()
         } else {
             format!("{}:{}", check.config.host, eff_port)
@@ -813,5 +818,45 @@ mod tests {
         );
         assert!(!healthy.status_line.contains("cert expires in"));
         assert_eq!(healthy.status_color, Color32::from_rgb(0x4E, 0xE0, 0x58));
+    }
+
+    #[test]
+    fn tooltip_shows_minecraft_detail_and_srv_target() {
+        let cfg = CheckConfig {
+            name: "MC".into(),
+            host: "mc.example.net".into(),
+            kind: "minecraft".into(),
+            ..Default::default()
+        };
+        let mut st = CheckState::new(cfg);
+        st.result = Some(CheckResult {
+            ok: true,
+            latency_ms: Some(12),
+            cert_days_left: None,
+            detail: Some("3/20 (Steve, Alex) • 1.21.4".into()),
+            error: None,
+            timestamp: Local::now(),
+        });
+        let tip = build_content(
+            &st,
+            dummy_windows(),
+            Language::En,
+            &crate::theme::CLASSIC_DARK.popup,
+        );
+        assert_eq!(
+            tip.detail_line.as_deref(),
+            Some("Players • version: 3/20 (Steve, Alex) • 1.21.4")
+        );
+        // No explicit port: the SRV record may point elsewhere, so 25565 is not shown.
+        assert_eq!(tip.target_line, "Target: mc.example.net • MINECRAFT");
+
+        st.result.as_mut().unwrap().ok = false;
+        let down = build_content(
+            &st,
+            dummy_windows(),
+            Language::En,
+            &crate::theme::CLASSIC_DARK.popup,
+        );
+        assert_eq!(down.detail_line, None);
     }
 }

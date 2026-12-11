@@ -1,5 +1,6 @@
 pub mod dns;
 pub mod https;
+pub mod minecraft;
 pub mod ping;
 pub mod tcp;
 pub mod udp;
@@ -56,6 +57,7 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
         "udp" => udp::probe(&host, port, timeout, cfg.payload_hex.as_deref())
             .await
             .map(|()| Probe::default()),
+        "minecraft" => minecraft::status(&host, cfg.port, timeout).await,
         other => Err(format!("unknown check type: {}", other)),
     };
     let elapsed_ms = ((start.elapsed().as_micros() + 500) / 1000) as u64;
