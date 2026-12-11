@@ -62,9 +62,12 @@ pub async fn run_check(cfg: &CheckConfig) -> CheckResult {
         "dns" => dns::resolve(&host, port, timeout, cfg.expect_ip.as_deref())
             .await
             .map(|()| Probe::default()),
-        "tcp" => tcp::connect(&host, port, timeout)
+        "tcp" => tcp::connect(&host, port, timeout, cfg.expect_text.as_deref())
             .await
-            .map(|()| Probe::default()),
+            .map(|banner| Probe {
+                detail: banner,
+                ..Default::default()
+            }),
         "udp" => udp::probe(&host, port, timeout, cfg.payload_hex.as_deref())
             .await
             .map(|()| Probe::default()),

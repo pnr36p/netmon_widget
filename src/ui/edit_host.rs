@@ -235,6 +235,19 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 );
                                 ui.end_row();
 
+                                if edit.base_kind == "tcp" {
+                                    ui.label(s.field_expect_banner);
+                                    ui.vertical(|ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut edit.expect_text)
+                                                .desired_width(215.0)
+                                                .hint_text("SSH-2.0"),
+                                        );
+                                        ui.small(s.note_expect_banner);
+                                    });
+                                    ui.end_row();
+                                }
+
                                 if edit.base_kind == "ping" {
                                     ui.label(s.field_ping_count);
                                     ui.add(
@@ -695,7 +708,8 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         }
     };
 
-    let expect_text = if !is_http {
+    // HTTP: a substring of the body; TCP: a substring of the service greeting.
+    let expect_text = if !is_http && edit.base_kind != "tcp" {
         None
     } else {
         let t = edit.expect_text.trim();
@@ -980,6 +994,25 @@ mod tests {
             build_updated_config(&edit, Language::En)
                 .unwrap()
                 .ping_count,
+            None
+        );
+    }
+
+    #[test]
+    fn expect_text_is_kept_for_tcp_greeting_but_not_for_ping() {
+        let mut edit = EditHostState::new_in_section(0);
+        edit.name = "SSH".into();
+        edit.host = "192.168.4.150".into();
+        edit.port_str = "22".into();
+        edit.expect_text = " SSH-2.0 ".into();
+        edit.base_kind = "tcp".into();
+        let cfg = build_updated_config(&edit, Language::En).unwrap();
+        assert_eq!(cfg.expect_text.as_deref(), Some("SSH-2.0"));
+        edit.base_kind = "ping".into();
+        assert_eq!(
+            build_updated_config(&edit, Language::En)
+                .unwrap()
+                .expect_text,
             None
         );
     }
