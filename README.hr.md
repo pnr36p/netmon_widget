@@ -32,6 +32,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 - **Skočne obavijesti i način "Ne uznemiravaj":**
   - Zadano isključeno (`notify = false`). Kad je uključeno, šalje Windows obavijesti u trayu pri padu i oporavku čvora.
   - Obavijesti koje stignu unutar 3 sekunde spajaju se u jednu po smjeru: „Nedostupnih čvorova: 3” s popisom NAS, Proxmox, Pi-hole.
+  - Ako samo računalo izgubi mrežu (isključen Wi-Fi, izvučen kabel: nijedan aktivan adapter nema pristupnik), padovi čvorova se ne bilježe i stiže jedna obavijest „Nema mreže”. Kad se veza vrati, stiže „Mreža je ponovno dostupna” i još 30 sekundi padovi se zanemaruju dok se DHCP, DNS i tuneli ne podignu. Opis ikone u trayu za to vrijeme glasi „Nema mreže”.
 - **Ovisnosti čvorova (`depends_on`):**
   - Navedite čvor preko kojeg je ovaj dostupan (usmjernik, VPN pristupnik, WAN): `depends_on = "Router"`, ili ga odaberite u prozoru za uređivanje čvora. Rade i lanci: NAS → preklopnik → usmjernik.
   - Dok je taj čvor nedostupan, ovisni čvorovi prikazuju sivi križić, ne prebacuju ikonu u trayu u stanje pada i ne šalju vlastite obavijesti: stiže jedna obavijest „Router nedostupan” s brojem ovisnih čvorova. Opis alata navodi pravi uzrok.

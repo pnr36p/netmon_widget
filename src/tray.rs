@@ -378,6 +378,9 @@ fn encode_wide(s: &str) -> Vec<u16> {
 
 fn format_tray_tooltip(summary: &StatusSummary, lang: crate::i18n::Language) -> String {
     let s = crate::i18n::tr(lang);
+    if summary.offline {
+        return format!("NetMon Widget — {}", s.tray_offline);
+    }
     if summary.paused {
         return format!(
             "NetMon Widget — {} ({}/{})",
@@ -673,10 +676,30 @@ unsafe fn run_tray(
 
     let mut last_summary: Option<StatusSummary> = None;
     let mut last_lang: Option<crate::i18n::Language> = None;
+    // The link is sampled every third tick; a loss counts after two samples in a row,
+    // so that a Wi-Fi roam of a second does not make a notice.
+    let mut tick: u32 = 0;
+    let mut link_down_samples: u32 = 0;
 
     let mut msg: MSG = std::mem::zeroed();
     while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
         if msg.message == WM_TIMER {
+            tick = tick.wrapping_add(1);
+            let link = if tick % 3 == 0 {
+                crate::platform::local_network_up()
+            } else {
+                None
+            };
+            if let Some(up) = link {
+                link_down_samples = if up {
+                    0
+                } else {
+                    link_down_samples.saturating_add(1)
+                };
+                if up || link_down_samples >= 2 {
+                    state.lock().unwrap().set_local_network(up);
+                }
+            }
             let (summary, lang, next_notif) = {
                 let mut st = state.lock().unwrap();
                 (

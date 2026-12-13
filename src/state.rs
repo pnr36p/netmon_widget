@@ -289,6 +289,10 @@ pub struct AppState {
     pub staged_down_notices: Vec<StagedDownNotice>,
     /// When the tray first saw the host notices it is gathering into one balloon.
     pub notify_gather_since: Option<std::time::Instant>,
+    /// This computer has no working link: no adapter is up with a gateway.
+    pub local_net_down: bool,
+    /// A link has been seen since start; only losing one is worth a notice.
+    pub local_net_seen_up: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -307,6 +311,9 @@ pub const NOTIFY_GATHER: std::time::Duration = std::time::Duration::from_secs(3)
 
 /// How long failures are ignored after the system resumes from sleep or hibernation.
 pub const RESUME_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// How long failures are ignored once the local link is back: DHCP, DNS and tunnels settle.
+pub const NET_BACK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl AppState {
     pub fn from_config(cfg: &AppConfig) -> Self {
@@ -363,6 +370,8 @@ impl AppState {
             resume_grace_until: None,
             staged_down_notices: Vec::new(),
             notify_gather_since: None,
+            local_net_down: false,
+            local_net_seen_up: false,
         }
         .with_dependencies()
     }
@@ -630,6 +639,66 @@ impl AppState {
         self.resume_grace_until = Some(std::time::Instant::now() + RESUME_GRACE);
     }
 
+    /// Called by the link watcher. Losing the link holds host failures and their notices
+    /// (one "no network" notice instead); getting it back starts a short grace period.
+    pub fn set_local_network(&mut self, up: bool) {
+        let s = crate::i18n::tr(self.config.language);
+        let quiet = self.ignores_failures_for_power() || self.is_notifications_muted();
+        if up {
+            self.local_net_seen_up = true;
+            if !self.local_net_down {
+                return;
+            }
+            self.local_net_down = false;
+            let until = std::time::Instant::now() + NET_BACK_GRACE;
+            self.resume_grace_until = Some(self.resume_grace_until.map_or(until, |u| u.max(until)));
+            if !quiet {
+                self.push_notification(TrayNotification {
+                    title: s.notify_net_back_title.to_string(),
+                    body: s.notify_net_back_body.to_string(),
+                    level: TrayNotifyLevel::Info,
+                    subject: None,
+                });
+            }
+            return;
+        }
+        if self.local_net_down || !self.local_net_seen_up {
+            return;
+        }
+        self.local_net_down = true;
+        // Hosts that failed just before the loss was noticed failed because of it:
+        // drop their queued notices, and with them the "back online" ones to come.
+        let mut dropped: Vec<String> = self
+            .staged_down_notices
+            .drain(..)
+            .map(|n| n.check_name)
+            .collect();
+        self.pending_notifications.retain(|n| match &n.subject {
+            Some(name) if n.level != TrayNotifyLevel::Info => {
+                dropped.push(name.clone());
+                false
+            }
+            _ => true,
+        });
+        for ch in self
+            .sections
+            .iter_mut()
+            .flat_map(|sec| sec.checks.iter_mut())
+        {
+            if dropped.contains(&ch.config.name) {
+                ch.down_notice_suppressed = true;
+            }
+        }
+        if !quiet {
+            self.push_notification(TrayNotification {
+                title: s.notify_net_lost_title.to_string(),
+                body: s.notify_net_lost_body.to_string(),
+                level: TrayNotifyLevel::Warning,
+                subject: None,
+            });
+        }
+    }
+
     /// True while results would only reflect the machine's own network being down.
     fn ignores_failures_for_power(&mut self) -> bool {
         if self.power_suspended {
@@ -694,7 +763,9 @@ impl AppState {
 
     fn apply_result_inner(&mut self, section_idx: usize, check_idx: usize, res: CheckResult) {
         // Around sleep the local link is down: a failure says nothing about the host.
-        if self.power_suspended || (!res.ok && self.ignores_failures_for_power()) {
+        if self.power_suspended
+            || (!res.ok && (self.local_net_down || self.ignores_failures_for_power()))
+        {
             return;
         }
         let lang = self.config.language;
@@ -988,6 +1059,7 @@ pub struct StatusSummary {
     pub optional_down_count: usize,
     pub down_critical_names: Vec<String>,
     pub paused: bool,
+    pub offline: bool,
 }
 
 impl AppState {
@@ -1053,6 +1125,7 @@ impl AppState {
             optional_down_count,
             down_critical_names,
             paused: self.polling_paused,
+            offline: self.local_net_down,
         }
     }
 }
@@ -1613,6 +1686,52 @@ type = "ping"
         assert!(st.take_notification_at(t1).is_none());
         let single = st.take_notification_at(t1 + NOTIFY_GATHER).unwrap();
         assert!(single.body.starts_with("Proxmox"), "{}", single.body);
+        assert!(st.pending_notifications.is_empty());
+    }
+
+    #[test]
+    fn losing_the_local_link_gives_one_notice_instead_of_many() {
+        let mut checks = Vec::new();
+        for name in ["NAS", "Proxmox"] {
+            let mut c = make_check(name, "ping", false);
+            c.notify = true;
+            checks.push(c);
+        }
+        let cfg = AppConfig {
+            language: crate::i18n::Language::En,
+            sections: vec![make_section("LAN", checks)],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        // No link seen yet: a missing one at start is not news
+        st.set_local_network(false);
+        assert!(!st.local_net_down);
+        st.set_local_network(true);
+        st.apply_result(0, 0, make_res(true));
+        st.apply_result(0, 1, make_res(true));
+
+        // NAS fails a moment before the watcher notices the link is gone
+        st.apply_result(0, 0, make_res(false));
+        assert_eq!(st.pending_notifications.len(), 1);
+        st.set_local_network(false);
+        assert!(st.local_net_down && st.status_summary().offline);
+        let notices: Vec<_> = st.pending_notifications.drain(..).collect();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].title, "Netmon Widget — No network");
+
+        // While offline, failures change nothing
+        st.apply_result(0, 1, make_res(false));
+        assert!(st.sections[0].checks[1].result.as_ref().unwrap().ok);
+        assert!(st.pending_notifications.is_empty());
+
+        // Back: one notice, a grace period, and no "NAS back online"
+        st.set_local_network(true);
+        let notices: Vec<_> = st.pending_notifications.drain(..).collect();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].title, "Netmon Widget — Network is back");
+        st.apply_result(0, 1, make_res(false));
+        assert!(st.sections[0].checks[1].result.as_ref().unwrap().ok);
+        st.apply_result(0, 0, make_res(true));
         assert!(st.pending_notifications.is_empty());
     }
 

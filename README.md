@@ -28,6 +28,7 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 - **Per-host popup notifications (opt-in):**
   - Disabled by default (`notify = false`). When enabled, sends Windows tray balloon notifications on status transitions (host down / back online).
   - Notices that arrive within 3 seconds of each other are merged into one balloon per direction: "3 hosts down: NAS, Proxmox, Pi-hole".
+  - If this computer itself loses its network (Wi-Fi off, cable out: no adapter up with a gateway), host failures are held and one "No network" notice is shown instead; when the link is back, one "Network is back" notice and 30 seconds of grace for DHCP, DNS and tunnels. The tray tooltip says "No network" meanwhile.
 - **Host dependencies (`depends_on`):**
   - Name the host this one is reached through (router, VPN gateway, WAN): `depends_on = "Router"`, or pick it in the host editor. Chains work: NAS → switch → router.
   - While that host is down, its dependents show a grey cross, do not turn the tray icon red and send no notifications of their own: one "Router is unreachable" notice says how many hosts depend on it. Their tooltip names the root cause.

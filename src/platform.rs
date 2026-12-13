@@ -794,6 +794,23 @@ pub struct WindowResizeSession {
     pub last_rect: [i32; 4],
 }
 
+/// Whether this computer has a working link: some adapter is up and has a gateway.
+/// Virtual adapters (Hyper-V, WSL) have none, so they do not count. `None` if unknown.
+pub fn local_network_up() -> Option<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        let adapters = ipconfig::get_adapters().ok()?;
+        Some(adapters.iter().any(|a| {
+            a.oper_status() == ipconfig::OperStatus::IfOperStatusUp
+                && a.gateways().iter().any(|g| !g.is_unspecified())
+        }))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 pub fn current_exe_path() -> PathBuf {
     std::env::current_exe().unwrap_or_else(|_| PathBuf::from("netmon_widget.exe"))
 }
