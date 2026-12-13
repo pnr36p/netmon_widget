@@ -300,10 +300,16 @@ fn build_content(
         content.spark = check.latency_history.iter().copied().collect();
         content.spark_warn = check.effective_warn_ms();
         content.spark_line = latency_stats(&content.spark).map(|(min, med, max)| {
-            s.tt_latency_stats
+            let mut line = s
+                .tt_latency_stats
                 .replacen("{}", &min.to_string(), 1)
                 .replacen("{}", &med.to_string(), 1)
-                .replacen("{}", &max.to_string(), 1)
+                .replacen("{}", &max.to_string(), 1);
+            if let Some(w) = check.auto_warn_ms.filter(|_| check.warn_is_auto()) {
+                line.push_str(" • ");
+                line.push_str(&s.tt_auto_threshold.replacen("{}", &w.to_string(), 1));
+            }
+            line
         });
     }
     content

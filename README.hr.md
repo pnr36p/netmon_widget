@@ -22,6 +22,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 - **Otpornost na kratke prekide i upozorenje na kašnjenje:**
   - `fail_threshold` — broj uzastopnih neuspjeha prije označavanja čvora nedostupnim i slanja obavijesti.
   - `warn_ms` — prag kašnjenja (ms) iznad kojeg se uspješna provjera označava žutim upozorenjem.
+  - `auto_warn = true` — čvorovi bez `warn_ms` dobivaju prag sami: 3× medijan kašnjenja u zadnjih 60 provjera, barem +20 ms (nakon 20 odgovora); `warn_ms = 0` isključuje upozorenje.
   - Opcionalni kompaktni prikaz kašnjenja (`ms`) izravno u popisu čvorova.
 - **Teme boja:** 13 ugrađenih tema — prema sustavu (prati svijetlu/tamnu temu Windowsa), klasična tamna/svijetla, teme u stilu VS Codea: Dark Modern, Light Modern, Dark+, Light+, Monokai, Solarized Dark/Light, Tomorrow Night Blue, High Contrast te Nord — plus vlastite teme iz mape `themes/` (izvorni TOML ili bilo koja base16/base24 shema). Pogledajte [Teme boja](#teme-boja).
   - Dosljedno se primjenjuju na glavni widget, prozore postavki i uređivanja (uključujući naslovnu traku), plutajući opis i nativni owner-drawn kontekstni izbornik.
@@ -98,6 +99,7 @@ Konfiguracija se pohranjuje **uz `.exe`** i automatski se ponovno učitava pri p
 interval_sec = 5
 opacity = 0.88
 always_on_top = true
+auto_warn = true     # neobvezno: čvorovi bez warn_ms upozoravaju na 3× svog medijana (barem +20 ms)
 language = "hr"      # "ru" | "en" | "hr"
 theme = "system"     # "system" | "dark" | "light"
                      # "dark-modern" | "light-modern" | "dark-plus" | "light-plus" | "monokai" | "solarized-dark" | "solarized-light" | "tomorrow-night-blue" | "high-contrast" | "nord"

@@ -93,6 +93,7 @@ cargo test
 interval_sec = 5
 opacity = 0.88
 always_on_top = true
+auto_warn = true     # опционально: узлам без warn_ms порог задержки = 3× их медианы (не меньше +20 мс)
 language = "ru"      # "ru" | "en" | "hr"
 theme = "system"     # "system" | "dark" | "light"
                      # "dark-modern" | "light-modern" | "dark-plus" | "light-plus" | "monokai" | "solarized-dark" | "solarized-light" | "tomorrow-night-blue" | "high-contrast" | "nord"

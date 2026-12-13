@@ -93,6 +93,7 @@ Configuration is stored **alongside the `.exe`** and automatically hot-reloaded 
 interval_sec = 5
 opacity = 0.88
 always_on_top = true
+auto_warn = true     # optional: hosts without warn_ms warn at 3× their median latency (at least +20 ms)
 language = "en"      # "ru" | "en" | "hr"
 theme = "system"     # "system" | "dark" | "light"
                      # "dark-modern" | "light-modern" | "dark-plus" | "light-plus" | "monokai" | "solarized-dark" | "solarized-light" | "tomorrow-night-blue" | "high-contrast" | "nord"

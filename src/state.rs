@@ -32,10 +32,15 @@ pub struct CheckState {
     pub failing_since: Option<DateTime<Local>>,
     /// Latest results, oldest first: latency in ms, `None` for a failed check.
     pub latency_history: std::collections::VecDeque<Option<u32>>,
+    /// Threshold from `auto_warn`, used when the host has no `warn_ms`.
+    pub auto_warn_ms: Option<u64>,
 }
 
 /// How many recent results the tooltip graph shows.
 pub const LATENCY_SAMPLES: usize = 60;
+
+/// Answers needed before `auto_warn` trusts a host's median.
+pub const AUTO_WARN_MIN_SAMPLES: usize = 20;
 
 impl CheckState {
     pub fn new(config: CheckConfig) -> Self {
@@ -51,6 +56,7 @@ impl CheckState {
             status_since: None,
             failing_since: None,
             latency_history: std::collections::VecDeque::new(),
+            auto_warn_ms: None,
         }
     }
 
@@ -75,9 +81,39 @@ impl CheckState {
         self.latency_history.push_back(sample);
     }
 
-    /// Latency at or above which an answer counts as slow.
+    /// Latency at or above which an answer counts as slow: `warn_ms`, else the automatic
+    /// threshold. `warn_ms = 0` turns warnings off for the host.
     pub fn effective_warn_ms(&self) -> Option<u64> {
-        self.config.warn_ms.filter(|&w| w > 0)
+        match self.config.warn_ms {
+            Some(0) => None,
+            Some(w) => Some(w),
+            None => self.auto_warn_ms,
+        }
+    }
+
+    pub fn warn_is_auto(&self) -> bool {
+        self.config.warn_ms.is_none() && self.auto_warn_ms.is_some()
+    }
+
+    /// 3× the median of recent answers, at least the median + 20 ms, so that a 1 ms LAN
+    /// host does not turn yellow at 3 ms. Needs `AUTO_WARN_MIN_SAMPLES` answers first.
+    fn update_auto_warn(&mut self, enabled: bool) {
+        self.auto_warn_ms = None;
+        if !enabled {
+            return;
+        }
+        let mut v: Vec<u64> = self
+            .latency_history
+            .iter()
+            .flatten()
+            .map(|&ms| ms as u64)
+            .collect();
+        if v.len() < AUTO_WARN_MIN_SAMPLES {
+            return;
+        }
+        v.sort_unstable();
+        let median = v[v.len() / 2];
+        self.auto_warn_ms = Some((median * 3).max(median + 20));
     }
 
     pub fn is_high_latency(&self) -> bool {
@@ -648,6 +684,7 @@ impl AppState {
                     latency_history: existing
                         .map(|ch| ch.latency_history.clone())
                         .unwrap_or_default(),
+                    auto_warn_ms: None,
                 });
             }
             new_sections.push(SectionState {
@@ -657,6 +694,13 @@ impl AppState {
             });
         }
         self.sections = new_sections;
+        for ch in self
+            .sections
+            .iter_mut()
+            .flat_map(|sec| sec.checks.iter_mut())
+        {
+            ch.update_auto_warn(new_cfg.auto_warn);
+        }
         self.refresh_dependencies();
     }
 
@@ -816,6 +860,7 @@ impl AppState {
         let lang = self.config.language;
         let muted = self.is_notifications_muted();
         let global_interval = self.config.interval_sec;
+        let auto_warn = self.config.auto_warn;
         let parent = self
             .parent_of(section_idx, check_idx)
             .map(|(psi, pci)| self.sections[psi].checks[pci].config.clone());
@@ -829,6 +874,7 @@ impl AppState {
                 }
                 let prev_ok = ch.result.as_ref().map(|r| r.ok);
                 ch.record_sample(&res);
+                ch.update_auto_warn(auto_warn);
                 let threshold = ch.config.effective_fail_threshold();
                 ch.total_count = ch.total_count.saturating_add(1);
 
@@ -949,6 +995,7 @@ impl AppState {
             ch.failing_since = None;
             ch.status_since = None;
             ch.latency_history.clear();
+            ch.auto_warn_ms = None;
             // After a pause the old status is stale: show "pending" until the next check.
             ch.result = None;
         }
@@ -1892,6 +1939,58 @@ type = "ping"
                 "UP     NAS (192.168.4.10, ping) — 2 ms, down 2 min",
             ]
         );
+    }
+
+    #[test]
+    fn auto_warn_flags_answers_far_above_the_hosts_median() {
+        let mut lan = make_check("Switch", "ping", false);
+        lan.host = "192.168.4.2".into();
+        let mut wan = make_check("VPS", "ping", false);
+        wan.host = "203.0.113.5".into();
+        let mut fixed = make_check("NAS", "ping", false);
+        fixed.warn_ms = Some(0);
+        let cfg = AppConfig {
+            auto_warn: true,
+            sections: vec![make_section("All", vec![lan, wan, fixed])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        let answer = |ms: u64| CheckResult {
+            latency_ms: Some(ms),
+            ..make_res(true)
+        };
+        for _ in 0..AUTO_WARN_MIN_SAMPLES - 2 {
+            st.apply_result(0, 0, answer(1));
+            st.apply_result(0, 1, answer(40));
+            st.apply_result(0, 2, answer(1));
+        }
+        st.apply_result(0, 0, answer(15));
+        st.apply_result(0, 1, answer(40));
+        assert!(
+            st.sections[0].checks[0].auto_warn_ms.is_none(),
+            "too few answers yet"
+        );
+
+        st.apply_result(0, 0, answer(1));
+        st.apply_result(0, 1, answer(40));
+        st.apply_result(0, 2, answer(1));
+        // 1 ms median: +20 ms beats 3×
+        assert_eq!(st.sections[0].checks[0].effective_warn_ms(), Some(21));
+        // 40 ms median: 3× beats +20 ms
+        assert_eq!(st.sections[0].checks[1].effective_warn_ms(), Some(120));
+        // warn_ms = 0 opts out
+        assert_eq!(st.sections[0].checks[2].effective_warn_ms(), None);
+
+        st.apply_result(0, 0, answer(15));
+        assert!(!st.sections[0].checks[0].is_high_latency());
+        st.apply_result(0, 1, answer(130));
+        assert!(st.sections[0].checks[1].is_high_latency());
+        assert!(st.sections[0].checks[1].warn_is_auto());
+
+        let mut off = st.config.clone();
+        off.auto_warn = false;
+        st.apply_new_config(off);
+        assert!(!st.sections[0].checks[1].is_high_latency());
     }
 
     #[test]

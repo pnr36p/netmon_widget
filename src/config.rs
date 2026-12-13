@@ -32,7 +32,9 @@ pub const CONFIG_HELP_HEADER_RU: &str = "\
 #   timeout_ms      — [опционально] таймаут в мс (по умолчанию 3000)
 #   interval_sec    — [опционально] собственный интервал опроса в сек (по умолч. общий)
 #   fail_threshold  — [опционально] сбоев подряд до ошибки (по умолчанию 1)
-#   warn_ms         — [опционально] порог предупреждения по задержке в мс
+#   warn_ms         — [опционально] порог предупреждения по задержке в мс; без него при
+#                     auto_warn = true (в начале файла) порог считается сам: 3× медианы
+#                     задержки узла за 60 проверок, но не меньше +20 мс; 0 = не предупреждать
 #   expect_status   — [опционально, http/https] ожидаемый HTTP-код (100..599)
 #   expect_text     — [опционально, http/https/tcp] обязательная подстрока в теле ответа
 #                     (tcp: в приветствии, которое сервис шлёт первым, напр. SSH-2.0)
@@ -81,7 +83,9 @@ pub const CONFIG_HELP_HEADER_EN: &str = "\
 #   timeout_ms      — [optional] timeout in ms (default 3000)
 #   interval_sec    — [optional] custom poll interval in sec (default: global)
 #   fail_threshold  — [optional] consecutive failures before marking offline (default 1)
-#   warn_ms         — [optional] latency warning threshold in ms
+#   warn_ms         — [optional] latency warning threshold in ms; without it and with
+#                     auto_warn = true (top of the file) the threshold is automatic: 3× the
+#                     host's median latency over 60 checks, at least +20 ms; 0 = no warning
 #   expect_status   — [optional, http/https] exact HTTP status code (100..599)
 #   expect_text     — [optional, http/https/tcp] required substring in response body
 #                     (tcp: in the greeting the service sends first, e.g. SSH-2.0)
@@ -130,7 +134,9 @@ pub const CONFIG_HELP_HEADER_HR: &str = "\
 #   timeout_ms      — [neobvezno] istek vremena u ms (zadano 3000)
 #   interval_sec    — [neobvezno] vlastiti interval provjere u sek (zadano: opći)
 #   fail_threshold  — [neobvezno] uzastopni padovi prije greške (zadano 1)
-#   warn_ms         — [neobvezno] prag upozorenja kašnjenja u ms
+#   warn_ms         — [neobvezno] prag upozorenja kašnjenja u ms; bez njega i uz
+#                     auto_warn = true (na vrhu datoteke) prag je automatski: 3× medijan
+#                     kašnjenja čvora u 60 provjera, barem +20 ms; 0 = bez upozorenja
 #   expect_status   — [neobvezno, http/https] očekivani HTTP kod (100..599)
 #   expect_text     — [neobvezno, http/https/tcp] obvezni podniz u tijelu odgovora
 #                     (tcp: u pozdravu koji servis prvi šalje, npr. SSH-2.0)
@@ -449,6 +455,9 @@ pub struct AppConfig {
     pub hide_taskbar: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub show_latency_in_list: bool,
+    /// Hosts without `warn_ms` get a latency threshold from their own recent median.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_warn: bool,
     #[serde(default)]
     pub language: Language,
     #[serde(default)]
@@ -500,6 +509,7 @@ impl Default for AppConfig {
             last_update_check_ts: 0,
             hide_taskbar: false,
             show_latency_in_list: false,
+            auto_warn: false,
             language: Language::Ru,
             theme: ThemeMode::System,
             size: SizePreset::S,
