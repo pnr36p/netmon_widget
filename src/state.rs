@@ -22,6 +22,10 @@ pub struct CheckState {
     pub total_count: u32,
     pub last_ok_at: Option<DateTime<Local>>,
     pub consecutive_failures: u32,
+    /// Topmost host of the `depends_on` chain that is down right now.
+    pub blocked_by: Option<String>,
+    /// The going-down notice was withheld because of a down parent: skip the recovery one too.
+    pub down_notice_suppressed: bool,
 }
 
 impl CheckState {
@@ -33,7 +37,20 @@ impl CheckState {
             total_count: 0,
             last_ok_at: None,
             consecutive_failures: 0,
+            blocked_by: None,
+            down_notice_suppressed: false,
         }
+    }
+
+    /// Down, but only because a host it is reached through is down.
+    pub fn is_blocked(&self) -> bool {
+        self.blocked_by.is_some() && self.result.as_ref().is_some_and(|r| !r.ok)
+    }
+
+    /// The last check failed, even if `fail_threshold` still shows the host as up.
+    fn is_failing(&self) -> bool {
+        !self.config.is_snoozed()
+            && (self.consecutive_failures > 0 || self.result.as_ref().is_some_and(|r| !r.ok))
     }
 
     pub fn is_high_latency(&self) -> bool {
@@ -96,6 +113,8 @@ pub struct EditHostState {
     pub expect_ip: String,
     pub payload_hex: String,
     pub ping_count_str: String,
+    /// Name of the parent check; empty = none.
+    pub depends_on: String,
     pub error_msg: Option<String>,
 }
 
@@ -147,6 +166,7 @@ impl EditHostState {
                 .ping_count
                 .map(|v| v.to_string())
                 .unwrap_or_default(),
+            depends_on: check.config.depends_on.clone().unwrap_or_default(),
             error_msg: None,
         }
     }
@@ -181,6 +201,7 @@ impl EditHostState {
             expect_ip: String::new(),
             payload_hex: String::new(),
             ping_count_str: String::new(),
+            depends_on: String::new(),
             error_msg: None,
         }
     }
@@ -262,6 +283,19 @@ pub struct AppState {
     pub power_suspended: bool,
     /// After resume, failures are ignored until the network has come back up.
     pub resume_grace_until: Option<std::time::Instant>,
+    /// Going-down notices of dependent hosts, held until their parent has been checked.
+    pub staged_down_notices: Vec<StagedDownNotice>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StagedDownNotice {
+    pub check_name: String,
+    pub check_key: String,
+    pub notification: TrayNotification,
+    /// A parent result at least this recent saw the network when this host failed.
+    pub parent_fresh_after: DateTime<Local>,
+    /// Sent anyway by then, should the parent not report.
+    pub deadline: std::time::Instant,
 }
 
 /// How long failures are ignored after the system resumes from sleep or hibernation.
@@ -320,7 +354,133 @@ impl AppState {
             pending_notifications: std::collections::VecDeque::new(),
             power_suspended: false,
             resume_grace_until: None,
+            staged_down_notices: Vec::new(),
         }
+        .with_dependencies()
+    }
+
+    fn with_dependencies(mut self) -> Self {
+        self.refresh_dependencies();
+        self
+    }
+
+    fn position_of(&self, name: &str, key: &str) -> Option<(usize, usize)> {
+        self.sections.iter().enumerate().find_map(|(si, sec)| {
+            sec.checks
+                .iter()
+                .position(|ch| {
+                    ch.config.name == name && crate::history::check_history_key(&ch.config) == key
+                })
+                .map(|ci| (si, ci))
+        })
+    }
+
+    /// The check `depends_on` names; the first match wins and a check never depends on itself.
+    fn parent_of(&self, si: usize, ci: usize) -> Option<(usize, usize)> {
+        let name = self
+            .sections
+            .get(si)?
+            .checks
+            .get(ci)?
+            .config
+            .depends_on
+            .as_deref()?;
+        let name = name.trim();
+        self.sections.iter().enumerate().find_map(|(psi, sec)| {
+            sec.checks
+                .iter()
+                .enumerate()
+                .find(|&(pci, ch)| (psi, pci) != (si, ci) && ch.config.name.trim() == name)
+                .map(|(pci, _)| (psi, pci))
+        })
+    }
+
+    /// Recomputes `blocked_by` for every check from the current parent states.
+    pub fn refresh_dependencies(&mut self) {
+        let mut blocked = Vec::new();
+        for (si, sec) in self.sections.iter().enumerate() {
+            for ci in 0..sec.checks.len() {
+                let mut seen = vec![(si, ci)];
+                let mut top_down = None;
+                let mut cur = (si, ci);
+                while let Some(p) = self.parent_of(cur.0, cur.1) {
+                    if seen.contains(&p) {
+                        break;
+                    }
+                    seen.push(p);
+                    let parent = &self.sections[p.0].checks[p.1];
+                    if parent.is_failing() {
+                        top_down = Some(parent.config.name.clone());
+                    }
+                    cur = p;
+                }
+                blocked.push((si, ci, top_down));
+            }
+        }
+        for (si, ci, b) in blocked {
+            self.sections[si].checks[ci].blocked_by = b;
+        }
+    }
+
+    /// Number of checks reached, directly or not, through the check at `(si, ci)`.
+    fn dependents_count(&self, si: usize, ci: usize) -> usize {
+        let mut count = 0;
+        for (csi, sec) in self.sections.iter().enumerate() {
+            for cci in 0..sec.checks.len() {
+                let mut seen = vec![(csi, cci)];
+                let mut cur = (csi, cci);
+                while let Some(p) = self.parent_of(cur.0, cur.1) {
+                    if seen.contains(&p) {
+                        break;
+                    }
+                    if p == (si, ci) {
+                        count += 1;
+                        break;
+                    }
+                    seen.push(p);
+                    cur = p;
+                }
+            }
+        }
+        count
+    }
+
+    /// Sends or drops held going-down notices once their parent's state is known.
+    pub fn flush_staged_notices(&mut self) {
+        self.refresh_dependencies();
+        let now = std::time::Instant::now();
+        for notice in std::mem::take(&mut self.staged_down_notices) {
+            let Some((si, ci)) = self.position_of(&notice.check_name, &notice.check_key) else {
+                continue;
+            };
+            let parent_answered = self.parent_of(si, ci).is_none_or(|(psi, pci)| {
+                let p = &self.sections[psi].checks[pci];
+                p.config.is_snoozed()
+                    || p.result
+                        .as_ref()
+                        .is_some_and(|r| r.timestamp >= notice.parent_fresh_after)
+            });
+            let ch = &mut self.sections[si].checks[ci];
+            if ch.result.as_ref().is_none_or(|r| r.ok) {
+                continue;
+            }
+            if ch.blocked_by.is_some() {
+                ch.down_notice_suppressed = true;
+                continue;
+            }
+            if parent_answered || now >= notice.deadline {
+                self.push_notification(notice.notification);
+            } else {
+                self.staged_down_notices.push(notice);
+            }
+        }
+    }
+
+    fn push_notification(&mut self, notif: TrayNotification) {
+        if self.pending_notifications.len() >= 32 {
+            self.pending_notifications.pop_front();
+        }
+        self.pending_notifications.push_back(notif);
     }
 
     /// Проверяет, изменился ли файл .toml на диске, и при необходимости перезагружает хосты.
@@ -389,6 +549,8 @@ impl AppState {
                     total_count: existing.map(|ch| ch.total_count).unwrap_or(0),
                     last_ok_at: existing.and_then(|ch| ch.last_ok_at),
                     consecutive_failures: existing.map(|ch| ch.consecutive_failures).unwrap_or(0),
+                    blocked_by: None,
+                    down_notice_suppressed: existing.is_some_and(|ch| ch.down_notice_suppressed),
                 });
             }
             new_sections.push(SectionState {
@@ -398,6 +560,7 @@ impl AppState {
             });
         }
         self.sections = new_sections;
+        self.refresh_dependencies();
     }
 
     pub fn is_notifications_muted(&mut self) -> bool {
@@ -477,12 +640,24 @@ impl AppState {
     }
 
     pub fn apply_result(&mut self, section_idx: usize, check_idx: usize, res: CheckResult) {
+        self.apply_result_inner(section_idx, check_idx, res);
+        // Even a failure below `fail_threshold` can block dependents or release held notices.
+        self.flush_staged_notices();
+    }
+
+    fn apply_result_inner(&mut self, section_idx: usize, check_idx: usize, res: CheckResult) {
         // Around sleep the local link is down: a failure says nothing about the host.
         if self.power_suspended || (!res.ok && self.ignores_failures_for_power()) {
             return;
         }
         let lang = self.config.language;
         let muted = self.is_notifications_muted();
+        let global_interval = self.config.interval_sec;
+        let parent = self
+            .parent_of(section_idx, check_idx)
+            .map(|(psi, pci)| self.sections[psi].checks[pci].config.clone());
+        let dependents = self.dependents_count(section_idx, check_idx);
+        let mut staged = None;
         if let Some(sec) = self.sections.get_mut(section_idx) {
             if let Some(ch) = sec.checks.get_mut(check_idx) {
                 // A check snoozed while it was in flight: its result is no longer wanted.
@@ -515,17 +690,58 @@ impl AppState {
 
                 self.uptime_history
                     .record(&ch.config, res.timestamp.timestamp(), res.ok);
-                if ch.config.notify && !muted {
-                    if let Some(notif) = build_status_notification(&ch.config, prev_ok, &res, lang)
-                    {
-                        if self.pending_notifications.len() >= 32 {
-                            self.pending_notifications.pop_front();
+                // A host whose going-down notice was withheld and is still down gets
+                // another chance once its parent is back: its failure is then its own.
+                let renotify = !res.ok && ch.down_notice_suppressed;
+                if renotify {
+                    ch.down_notice_suppressed = false;
+                }
+                let notice_prev_ok = if renotify { None } else { prev_ok };
+                let notif = if ch.config.notify && !muted {
+                    build_status_notification(&ch.config, notice_prev_ok, &res, dependents, lang)
+                } else {
+                    None
+                };
+                if res.ok {
+                    let check_name = ch.config.name.clone();
+                    let was_staged = self.staged_down_notices.len();
+                    self.staged_down_notices
+                        .retain(|n| n.check_name != check_name);
+                    let withheld = std::mem::take(&mut ch.down_notice_suppressed)
+                        || self.staged_down_notices.len() != was_staged;
+                    if let Some(n) = notif.filter(|_| !withheld) {
+                        self.pending_notifications.push_back(n);
+                    }
+                } else if let Some(n) = notif {
+                    match &parent {
+                        // Hold it: the parent may turn out to be the one that is down.
+                        Some(p) => {
+                            let slack =
+                                chrono::Duration::milliseconds(ch.config.timeout_ms as i64 + 1000);
+                            let wait = std::time::Duration::from_millis(
+                                p.effective_interval_sec(global_interval) * 1000
+                                    + p.timeout_ms
+                                    + 2000,
+                            );
+                            staged = Some(StagedDownNotice {
+                                check_name: ch.config.name.clone(),
+                                check_key: crate::history::check_history_key(&ch.config),
+                                notification: n,
+                                parent_fresh_after: res.timestamp - slack,
+                                deadline: std::time::Instant::now() + wait,
+                            });
                         }
-                        self.pending_notifications.push_back(notif);
+                        None => self.pending_notifications.push_back(n),
                     }
                 }
                 ch.result = Some(res);
             }
+        }
+        while self.pending_notifications.len() > 32 {
+            self.pending_notifications.pop_front();
+        }
+        if let Some(n) = staged {
+            self.staged_down_notices.push(n);
         }
     }
 
@@ -574,6 +790,7 @@ impl AppState {
             .and_then(|m| m.modified())
             .ok();
         self.scheduler_needs_sync = true;
+        self.refresh_dependencies();
     }
 
     pub fn open_settings(&mut self) {
@@ -735,6 +952,7 @@ impl AppState {
                 let opt = ch.config.is_optional();
                 match &ch.result {
                     Some(r) if r.ok => {}
+                    Some(_) if ch.is_blocked() => {}
                     Some(_) => {
                         if !opt {
                             any_err = true;
@@ -770,6 +988,8 @@ impl AppState {
                 if let Some(r) = &ch.result {
                     if r.ok {
                         online_count += 1;
+                    } else if ch.is_blocked() {
+                        // Already accounted for by the host it is reached through.
                     } else if opt {
                         optional_down_count += 1;
                     } else {
@@ -794,6 +1014,7 @@ fn build_status_notification(
     cfg: &CheckConfig,
     prev_ok: Option<bool>,
     res: &CheckResult,
+    dependents: usize,
     lang: crate::i18n::Language,
 ) -> Option<TrayNotification> {
     let s = crate::i18n::tr(lang);
@@ -809,10 +1030,14 @@ fn build_status_notification(
             .filter(|e| !e.is_empty())
             .map(|e| format!(" — {}", e))
             .unwrap_or_default();
-        let body = format!(
+        let mut body = format!(
             "{} ({}) {}{}",
             cfg.name, cfg.host, s.notify_unreachable, reason
         );
+        if dependents > 0 {
+            body.push('\n');
+            body.push_str(&s.notify_dependents.replace("{}", &dependents.to_string()));
+        }
         let level = if cfg.is_optional() {
             TrayNotifyLevel::Warning
         } else {
@@ -1117,6 +1342,128 @@ type = "ping"
         assert_eq!(st.pending_notifications.len(), 1);
         let n2 = st.pending_notifications.pop_front().unwrap();
         assert_eq!(n2.level, TrayNotifyLevel::Info);
+    }
+
+    fn dependency_state() -> AppState {
+        let mut router = make_check("Router", "ping", false);
+        router.notify = true;
+        let mut nas = make_check("NAS", "ping", false);
+        nas.notify = true;
+        nas.depends_on = Some("Router".into());
+        let mut backup = make_check("Backup", "ping", false);
+        backup.notify = true;
+        backup.depends_on = Some("NAS".into());
+        let cfg = AppConfig {
+            language: crate::i18n::Language::En,
+            sections: vec![make_section("LAN", vec![router, nas, backup])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        // Last round's results, one interval ago
+        for ci in 0..3 {
+            let mut res = make_res(true);
+            res.timestamp = Local::now() - chrono::Duration::seconds(60);
+            st.apply_result(0, ci, res);
+        }
+        st
+    }
+
+    #[test]
+    fn dependents_of_a_down_parent_stay_quiet_either_order() {
+        let mut st = dependency_state();
+
+        // A child's failure arrives before its parent's: it is held, then dropped
+        st.apply_result(0, 2, make_res(false));
+        assert!(st.pending_notifications.is_empty());
+        assert_eq!(st.staged_down_notices.len(), 1);
+        st.apply_result(0, 0, make_res(false));
+        st.apply_result(0, 1, make_res(false));
+        assert!(st.staged_down_notices.is_empty());
+
+        let notices: Vec<_> = st.pending_notifications.drain(..).collect();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].body.starts_with("Router"));
+        assert!(notices[0].body.contains("Dependent hosts: 2"));
+
+        // Blocked hosts point at the root cause and do not count as down
+        assert_eq!(
+            st.sections[0].checks[2].blocked_by.as_deref(),
+            Some("Router")
+        );
+        assert!(st.sections[0].checks[1].is_blocked());
+        let summary = st.status_summary();
+        assert_eq!(summary.down_critical_names, vec!["Router".to_string()]);
+
+        // Parent back, NAS still down on its own: now it is reported
+        st.apply_result(0, 0, make_res(true));
+        st.pending_notifications.clear();
+        st.apply_result(0, 1, make_res(false));
+        let notices: Vec<_> = st.pending_notifications.drain(..).collect();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].body.starts_with("NAS"));
+        st.apply_result(0, 1, make_res(true));
+        st.pending_notifications.clear();
+        st.apply_result(0, 0, make_res(false));
+        st.pending_notifications.clear();
+
+        // Recovery: only the parent reports back
+        for ci in 0..3 {
+            st.apply_result(0, ci, make_res(true));
+        }
+        let notices: Vec<_> = st.pending_notifications.drain(..).collect();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].body.starts_with("Router"));
+        assert!(st.sections[0].checks.iter().all(|c| c.blocked_by.is_none()));
+    }
+
+    #[test]
+    fn dependent_failure_is_reported_once_the_parent_is_known_up() {
+        let mut st = dependency_state();
+
+        // Parent answered in the same round: the child is down on its own
+        st.apply_result(0, 0, make_res(true));
+        st.apply_result(0, 1, make_res(false));
+        assert_eq!(st.pending_notifications.len(), 1);
+        assert!(st.pending_notifications[0].body.starts_with("NAS"));
+        st.pending_notifications.clear();
+        st.apply_result(0, 1, make_res(true));
+        st.pending_notifications.clear();
+
+        // Parent last seen long ago: held until it reports or the wait runs out
+        let mut stale = make_res(true);
+        stale.timestamp = Local::now() - chrono::Duration::seconds(120);
+        st.sections[0].checks[0].result = Some(stale);
+        st.apply_result(0, 1, make_res(false));
+        assert!(st.pending_notifications.is_empty());
+        st.staged_down_notices[0].deadline = std::time::Instant::now();
+        st.flush_staged_notices();
+        assert_eq!(st.pending_notifications.len(), 1);
+        assert!(st.staged_down_notices.is_empty());
+    }
+
+    #[test]
+    fn dependency_cycles_and_unknown_parents_are_harmless() {
+        let mut a = make_check("A", "ping", false);
+        a.depends_on = Some("B".into());
+        a.notify = true;
+        let mut b = make_check("B", "ping", false);
+        b.depends_on = Some("A".into());
+        let mut c = make_check("C", "ping", false);
+        c.depends_on = Some("Missing".into());
+        c.notify = true;
+        let cfg = AppConfig {
+            language: crate::i18n::Language::En,
+            sections: vec![make_section("X", vec![a, b, c])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        st.apply_result(0, 0, make_res(true));
+        st.apply_result(0, 2, make_res(true));
+        st.apply_result(0, 2, make_res(false));
+        assert_eq!(st.pending_notifications.len(), 1);
+        st.apply_result(0, 1, make_res(false));
+        assert_eq!(st.sections[0].checks[0].blocked_by.as_deref(), Some("B"));
+        assert_eq!(st.sections[0].checks[1].blocked_by, None);
     }
 
     #[test]

@@ -77,6 +77,16 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         .iter()
         .map(|sec| sec.name.clone())
         .collect();
+    // Candidates for "depends on": every other host, by name.
+    let mut parent_names: Vec<String> = Vec::new();
+    for (si, sec) in state.config.sections.iter().enumerate() {
+        for (ci, chk) in sec.checks.iter().enumerate() {
+            let is_self = !edit.is_new && (si, ci) == (edit.section_idx, edit.check_idx);
+            if !is_self && !parent_names.contains(&chk.name) {
+                parent_names.push(chk.name.clone());
+            }
+        }
+    }
     let theme = state.config.theme.resolve();
     let visuals = theme.egui_visuals();
 
@@ -229,6 +239,30 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         .desired_width(120.0)
                                         .hint_text(s.hint_default_1),
                                 );
+                                ui.end_row();
+
+                                ui.label(s.field_depends_on);
+                                egui::ComboBox::from_id_salt("edit_host_depends_on")
+                                    .width(215.0)
+                                    .selected_text(if edit.depends_on.is_empty() {
+                                        "—"
+                                    } else {
+                                        edit.depends_on.as_str()
+                                    })
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            &mut edit.depends_on,
+                                            String::new(),
+                                            "—",
+                                        );
+                                        for name in &parent_names {
+                                            ui.selectable_value(
+                                                &mut edit.depends_on,
+                                                name.clone(),
+                                                name,
+                                            );
+                                        }
+                                    });
                                 ui.end_row();
 
                                 ui.label(s.field_warn_ms);
@@ -823,6 +857,7 @@ fn build_updated_config(edit: &EditHostState, lang: Language) -> Result<CheckCon
         detail_prefix,
         payload_hex,
         ping_count,
+        depends_on: Some(edit.depends_on.trim().to_string()).filter(|d| !d.is_empty()),
         snoozed_until: None,
     })
 }
@@ -862,6 +897,8 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, mut new_chk: CheckConf
         || old_chk.payload_hex != new_chk.payload_hex;
     // The dialog does not show the snooze: editing a host keeps it.
     new_chk.snoozed_until = old_chk.snoozed_until;
+    let renamed =
+        (old_chk.name != new_chk.name).then(|| (old_chk.name.clone(), new_chk.name.clone()));
 
     if dest_idx == edit.section_idx {
         state.config.sections[edit.section_idx].checks[edit.check_idx] = new_chk.clone();
@@ -909,8 +946,31 @@ fn apply_edit(state: &mut AppState, edit: &EditHostState, mut new_chk: CheckConf
         }
     }
 
+    if let Some((old_name, new_name)) = renamed {
+        rename_parent_refs(state, &old_name, &new_name);
+    }
     state.sync_config_to_disk();
     state.manual_refresh_requested = true;
+}
+
+/// Keeps `depends_on` links pointing at a host after it is renamed.
+fn rename_parent_refs(state: &mut AppState, old_name: &str, new_name: &str) {
+    let points_at_old = |d: &Option<String>| d.as_deref().is_some_and(|d| d.trim() == old_name);
+    for chk in state
+        .config
+        .sections
+        .iter_mut()
+        .flat_map(|s| s.checks.iter_mut())
+    {
+        if points_at_old(&chk.depends_on) {
+            chk.depends_on = Some(new_name.to_string());
+        }
+    }
+    for ch in state.sections.iter_mut().flat_map(|s| s.checks.iter_mut()) {
+        if points_at_old(&ch.config.depends_on) {
+            ch.config.depends_on = Some(new_name.to_string());
+        }
+    }
 }
 
 fn ch_reset_opt(st: &mut CheckState) {

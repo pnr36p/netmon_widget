@@ -41,6 +41,8 @@ pub const CONFIG_HELP_HEADER_RU: &str = "\
 #   expect_ip       — [опционально, dns] ожидаемые IPv4/IPv6 через запятую
 #   payload_hex     — [опционально, udp] hex-строка отправляемой датаграммы (пусто = 0 байт)
 #   ping_count      — [опционально, ping] пакетов за проверку (2..10) для подсчёта потерь
+#   depends_on      — [опционально] имя узла, через который доступен этот (роутер, VPN):
+#                     пока он недоступен, сбои этого узла не считаются и не оповещаются
 #   snoozed_until   — [опционально] unix-время конца паузы хоста (ставится из контекстного меню)
 #   optional        — [опционально] true = некритичный узел (по умолчанию false)
 #   notify          — [опционально] true = всплывающие оповещения при сбое/восстановлении
@@ -88,6 +90,8 @@ pub const CONFIG_HELP_HEADER_EN: &str = "\
 #   expect_ip       — [optional, dns] comma-separated expected IPv4/IPv6 addresses
 #   payload_hex     — [optional, udp] hex datagram payload (default empty)
 #   ping_count      — [optional, ping] echoes per check (2..10) to measure packet loss
+#   depends_on      — [optional] name of the host this one is reached through (router, VPN):
+#                     while that one is down, this host's failures are not counted or notified
 #   snoozed_until   — [optional] unix time a host snooze ends (set from the context menu)
 #   optional        — [optional] true = non-critical host (default false)
 #   notify          — [optional] true = popup notifications on status change (default false)
@@ -135,6 +139,8 @@ pub const CONFIG_HELP_HEADER_HR: &str = "\
 #   expect_ip       — [neobvezno, dns] očekivane IPv4/IPv6 adrese odvojene zarezom
 #   payload_hex     — [neobvezno, udp] hex sadržaj UDP datagrama (zadano prazno)
 #   ping_count      — [neobvezno, ping] paketa po provjeri (2..10) za gubitak paketa
+#   depends_on      — [neobvezno] ime čvora preko kojeg je ovaj dostupan (usmjernik, VPN):
+#                     dok je on nedostupan, padovi ovog čvora se ne broje i ne javljaju
 #   snoozed_until   — [neobvezno] unix vrijeme kraja pauze hosta (iz kontekstnog izbornika)
 #   optional        — [neobvezno] true = nekritični čvor (zadano false)
 #   notify          — [neobvezno] true = skočne obavijesti pri promjeni stanja (zadano false)
@@ -241,6 +247,10 @@ pub struct CheckConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub ping_count: Option<u32>,
+    /// Name of the check this one is reached through (router, VPN, WAN): while that one
+    /// is down, this check's failures are not reported as its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depends_on: Option<String>,
     /// Unix time until which the host is neither polled nor counted; `SNOOZE_FOREVER` = until resumed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<i64>,
@@ -268,6 +278,7 @@ impl Default for CheckConfig {
             detail_prefix: None,
             payload_hex: None,
             ping_count: None,
+            depends_on: None,
             snoozed_until: None,
         }
     }

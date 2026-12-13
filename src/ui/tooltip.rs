@@ -63,7 +63,16 @@ fn build_content(
     } else {
         check.config.host.clone()
     };
-    let target_line = format!("{}: {} • {}", s.tt_target, target_str, proto);
+    let mut target_line = format!("{}: {} • {}", s.tt_target, target_str, proto);
+    if let Some(parent) = check
+        .config
+        .depends_on
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+    {
+        target_line.push_str(" • ");
+        target_line.push_str(&s.tt_via.replacen("{}", parent.trim(), 1));
+    }
 
     let session_part = if check.total_count > 0 {
         let pct = check.ok_count as f32 / check.total_count as f32 * 100.0;
@@ -182,7 +191,9 @@ fn build_content(
             }
         }
         Some(res) => {
-            let (status_line, status_color) = if optional_tag {
+            let (status_line, status_color) = if let Some(cause) = &check.blocked_by {
+                (s.tt_status_blocked.replacen("{}", cause, 1), colors.pending)
+            } else if optional_tag {
                 (s.tt_status_opt_down.to_string(), colors.warn)
             } else {
                 (s.tt_status_offline.to_string(), colors.crit)

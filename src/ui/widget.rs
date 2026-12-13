@@ -859,6 +859,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                     let mut has_pending = false;
                     for ch in section.checks.iter().filter(|c| !c.config.is_snoozed()) {
                         match &ch.result {
+                            Some(_) if ch.is_blocked() => has_pending = true,
                             Some(r) if r.ok => {
                                 if ch.has_warning() {
                                     has_warn = true;
@@ -936,6 +937,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                         }
 
                         let snoozed = check.config.is_snoozed();
+                        let dimmed = snoozed || check.is_blocked();
                         let lat_fs = (fs - 1.5).max(8.5);
                         let latency_label = if state.config.show_latency_in_list
                             && row_rect.width() >= 145.0
@@ -975,7 +977,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                             Align2::LEFT_CENTER,
                             display_name,
                             FontId::proportional(fs),
-                            if snoozed {
+                            if dimmed {
                                 pal.host_text.gamma_multiply(0.5)
                             } else {
                                 pal.host_text
@@ -1002,6 +1004,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
                         match &check.result {
                             _ if snoozed => {
                                 draw_snoozed_icon(ui.painter(), icon_center);
+                            }
+                            _ if check.is_blocked() => {
+                                draw_blocked_icon(ui.painter(), icon_center);
                             }
                             Some(res) if res.ok && check.has_warning() => {
                                 draw_glossy_optional_offline(ui.painter(), icon_center);
@@ -1462,6 +1467,20 @@ fn draw_pending_icon(painter: &egui::Painter, center: Pos2) {
     let stroke = Stroke::new(1.2, Color32::from_rgb(0x88, 0x88, 0x88));
     painter.circle_stroke(center, 3.5, stroke);
     painter.circle_filled(center, 1.2, Color32::from_rgb(0xC0, 0xC0, 0xC0));
+}
+
+/// Grey cross for a host that is down only because its parent is.
+fn draw_blocked_icon(painter: &egui::Painter, center: Pos2) {
+    let stroke = Stroke::new(1.6, Color32::from_rgb(0x88, 0x88, 0x88));
+    let d = 3.2;
+    painter.line_segment(
+        [center + Vec2::new(-d, -d), center + Vec2::new(d, d)],
+        stroke,
+    );
+    painter.line_segment(
+        [center + Vec2::new(-d, d), center + Vec2::new(d, -d)],
+        stroke,
+    );
 }
 
 /// Grey pause bars for a snoozed host.

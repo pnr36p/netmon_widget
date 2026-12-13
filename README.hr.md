@@ -31,6 +31,12 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
   - Prikazuje cilj, trenutno stanje, kašnjenje (ms), vrijeme provjere te postotak dostupnosti za **Sesiju**, **Dan**, **Tjedan** i **Mjesec** (sprema se u `netmon_history.dat`).
 - **Skočne obavijesti i način "Ne uznemiravaj":**
   - Zadano isključeno (`notify = false`). Kad je uključeno, šalje Windows obavijesti u trayu pri padu i oporavku čvora.
+- **Ovisnosti čvorova (`depends_on`):**
+  - Navedite čvor preko kojeg je ovaj dostupan (usmjernik, VPN pristupnik, WAN): `depends_on = "Router"`, ili ga odaberite u prozoru za uređivanje čvora. Rade i lanci: NAS → preklopnik → usmjernik.
+  - Dok je taj čvor nedostupan, ovisni čvorovi prikazuju sivi križić, ne prebacuju ikonu u trayu u stanje pada i ne šalju vlastite obavijesti: stiže jedna obavijest „Router nedostupan” s brojem ovisnih čvorova. Opis alata navodi pravi uzrok.
+  - Obavijest o padu ovisnog čvora čeka sljedeći rezultat roditelja, pa redoslijed završetka provjera nije važan. Roditelju zadajte interval koji nije dulji od intervala ovisnih čvorova, inače takva obavijest može kasniti do jednog intervala roditelja.
+  - Ako je obavijest o padu potisnuta, ne stiže ni obavijest o oporavku tog čvora. Čvor koji ostane nedostupan nakon oporavka roditelja javlja se tada.
+  - Veza ide po imenu čvora; preimenovanje u prozoru za uređivanje ažurira veze na njega.
   - Brzo utišavanje obavijesti na **15 min**, **1 sat** ili **do isključivanja**, kao i **Pauza provjera**.
 - **Brzo uređivanje i dijagnostika:**
   - Dvoklik na bilo koji čvor otvara uređivanje.

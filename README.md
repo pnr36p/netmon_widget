@@ -27,6 +27,12 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
   - Displays target, current status, latency (ms), last check time, plus **Session**, **Day**, **Week**, and **Month** uptime percentages (persisted in `netmon_history.dat`).
 - **Per-host popup notifications (opt-in):**
   - Disabled by default (`notify = false`). When enabled, sends Windows tray balloon notifications on status transitions (host down / back online).
+- **Host dependencies (`depends_on`):**
+  - Name the host this one is reached through (router, VPN gateway, WAN): `depends_on = "Router"`, or pick it in the host editor. Chains work: NAS → switch → router.
+  - While that host is down, its dependents show a grey cross, do not turn the tray icon red and send no notifications of their own: one "Router is unreachable" notice says how many hosts depend on it. Their tooltip names the root cause.
+  - A dependent's going-down notice waits for its parent's next result, so the order in which checks finish does not matter. Give the parent an interval no longer than its dependents', or such notices may wait up to one parent interval.
+  - Notices withheld this way are not followed by a "back online" one. A host still down after its parent is back is reported then.
+  - Hosts are referenced by name, so renaming a host in the editor updates the links to it.
 - **Fast interactive editing:**
   - Double-click any host row to edit it.
   - Right-click context menu: **Edit**, **Clone...**, **Add host / group**, **Refresh now**, **Global poll interval** submenu, **Always on top**.

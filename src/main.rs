@@ -72,6 +72,8 @@ impl eframe::App for NetmonApp {
                 }
                 CheckUpdate::Finished => {
                     st.is_checking = false;
+                    // Releases held notices whose parent never reported in time.
+                    st.flush_staged_notices();
                 }
             }
         }
