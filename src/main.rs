@@ -148,6 +148,7 @@ impl eframe::App for NetmonApp {
                         title: s.notify_update_title.to_string(),
                         body: s.notify_update_body.replace("{}", &ver),
                         level: state::TrayNotifyLevel::Info,
+                        subject: None,
                     });
                 }
             }

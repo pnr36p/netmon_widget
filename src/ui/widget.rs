@@ -375,6 +375,7 @@ pub fn handle_menu_action(
                             title: s.notify_csv_err_title.to_string(),
                             body: e,
                             level: crate::state::TrayNotifyLevel::Warning,
+                            subject: None,
                         });
                 }
             }
@@ -390,6 +391,7 @@ pub fn handle_menu_action(
                             title: s.notify_csv_exported_title.to_string(),
                             body: s.notify_csv_exported_body.to_string(),
                             level: crate::state::TrayNotifyLevel::Info,
+                            subject: None,
                         });
                 }
                 Err(e) => {
@@ -399,6 +401,7 @@ pub fn handle_menu_action(
                             title: s.notify_csv_err_title.to_string(),
                             body: e,
                             level: crate::state::TrayNotifyLevel::Warning,
+                            subject: None,
                         });
                 }
             }

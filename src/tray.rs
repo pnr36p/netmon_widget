@@ -682,7 +682,7 @@ unsafe fn run_tray(
                 (
                     st.status_summary(),
                     st.config.language,
-                    st.pending_notifications.pop_front(),
+                    st.take_notification(),
                 )
             };
             if last_summary.as_ref() != Some(&summary) || last_lang != Some(lang) {

@@ -31,6 +31,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
   - Prikazuje cilj, trenutno stanje, kašnjenje (ms), vrijeme provjere te postotak dostupnosti za **Sesiju**, **Dan**, **Tjedan** i **Mjesec** (sprema se u `netmon_history.dat`).
 - **Skočne obavijesti i način "Ne uznemiravaj":**
   - Zadano isključeno (`notify = false`). Kad je uključeno, šalje Windows obavijesti u trayu pri padu i oporavku čvora.
+  - Obavijesti koje stignu unutar 3 sekunde spajaju se u jednu po smjeru: „Nedostupnih čvorova: 3” s popisom NAS, Proxmox, Pi-hole.
 - **Ovisnosti čvorova (`depends_on`):**
   - Navedite čvor preko kojeg je ovaj dostupan (usmjernik, VPN pristupnik, WAN): `depends_on = "Router"`, ili ga odaberite u prozoru za uređivanje čvora. Rade i lanci: NAS → preklopnik → usmjernik.
   - Dok je taj čvor nedostupan, ovisni čvorovi prikazuju sivi križić, ne prebacuju ikonu u trayu u stanje pada i ne šalju vlastite obavijesti: stiže jedna obavijest „Router nedostupan” s brojem ovisnih čvorova. Opis alata navodi pravi uzrok.

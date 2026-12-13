@@ -246,6 +246,8 @@ pub struct TrayNotification {
     pub title: String,
     pub body: String,
     pub level: TrayNotifyLevel,
+    /// The host a status notice is about; such notices are gathered and merged.
+    pub subject: Option<String>,
 }
 
 pub struct AppState {
@@ -285,6 +287,8 @@ pub struct AppState {
     pub resume_grace_until: Option<std::time::Instant>,
     /// Going-down notices of dependent hosts, held until their parent has been checked.
     pub staged_down_notices: Vec<StagedDownNotice>,
+    /// When the tray first saw the host notices it is gathering into one balloon.
+    pub notify_gather_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone)]
@@ -297,6 +301,9 @@ pub struct StagedDownNotice {
     /// Sent anyway by then, should the parent not report.
     pub deadline: std::time::Instant,
 }
+
+/// How long host status notices are gathered before they are shown as one.
+pub const NOTIFY_GATHER: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How long failures are ignored after the system resumes from sleep or hibernation.
 pub const RESUME_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
@@ -355,6 +362,7 @@ impl AppState {
             power_suspended: false,
             resume_grace_until: None,
             staged_down_notices: Vec::new(),
+            notify_gather_since: None,
         }
         .with_dependencies()
     }
@@ -474,6 +482,45 @@ impl AppState {
                 self.staged_down_notices.push(notice);
             }
         }
+    }
+
+    /// Next balloon to show. Host status notices wait `NOTIFY_GATHER` so that a burst
+    /// of them becomes one balloon per direction (down, back online).
+    pub fn take_notification(&mut self) -> Option<TrayNotification> {
+        self.take_notification_at(std::time::Instant::now())
+    }
+
+    fn take_notification_at(&mut self, now: std::time::Instant) -> Option<TrayNotification> {
+        let Some(front) = self.pending_notifications.front() else {
+            self.notify_gather_since = None;
+            return None;
+        };
+        if front.subject.is_none() {
+            return self.pending_notifications.pop_front();
+        }
+        let since = *self.notify_gather_since.get_or_insert(now);
+        if now.duration_since(since) < NOTIFY_GATHER {
+            return None;
+        }
+        self.notify_gather_since = None;
+
+        let mut down = Vec::new();
+        let mut up = Vec::new();
+        let mut rest = std::collections::VecDeque::new();
+        for n in self.pending_notifications.drain(..) {
+            match (&n.subject, n.level) {
+                (None, _) => rest.push_back(n),
+                (Some(_), TrayNotifyLevel::Info) => up.push(n),
+                (Some(_), _) => down.push(n),
+            }
+        }
+        let lang = self.config.language;
+        let merged = [merge_notices(down, lang), merge_notices(up, lang)];
+        for n in merged.into_iter().flatten().rev() {
+            rest.push_front(n);
+        }
+        self.pending_notifications = rest;
+        self.pending_notifications.pop_front()
     }
 
     fn push_notification(&mut self, notif: TrayNotification) {
@@ -1047,6 +1094,7 @@ fn build_status_notification(
             title: title.to_string(),
             body,
             level,
+            subject: Some(cfg.name.clone()),
         });
     }
     if res.ok && prev_ok == Some(false) {
@@ -1062,9 +1110,60 @@ fn build_status_notification(
             title: s.notify_title_up.to_string(),
             body,
             level: TrayNotifyLevel::Info,
+            subject: Some(cfg.name.clone()),
         });
     }
     None
+}
+
+/// One notice stays as it is; several become "N hosts down: A, B, C…".
+/// The result has no subject, so it is shown without another gathering delay.
+fn merge_notices(
+    mut notices: Vec<TrayNotification>,
+    lang: crate::i18n::Language,
+) -> Option<TrayNotification> {
+    if notices.len() <= 1 {
+        return notices
+            .pop()
+            .map(|n| TrayNotification { subject: None, ..n });
+    }
+    let s = crate::i18n::tr(lang);
+    let is_up = notices[0].level == TrayNotifyLevel::Info;
+    let level = if is_up {
+        TrayNotifyLevel::Info
+    } else if notices.iter().any(|n| n.level == TrayNotifyLevel::Error) {
+        TrayNotifyLevel::Error
+    } else {
+        TrayNotifyLevel::Warning
+    };
+    let title = if is_up {
+        s.notify_title_up_many
+    } else {
+        s.notify_title_down_many
+    };
+    let mut names: Vec<String> = Vec::new();
+    for n in &notices {
+        if let Some(name) = n.subject.as_ref().filter(|name| !names.contains(name)) {
+            names.push(name.clone());
+        }
+    }
+    // The balloon text holds 255 UTF-16 units: list what fits, then "…".
+    let mut body = String::new();
+    for (i, name) in names.iter().enumerate() {
+        let sep = if i == 0 { "" } else { ", " };
+        if body.encode_utf16().count() + sep.len() + name.encode_utf16().count() > 250 {
+            body.push('…');
+            break;
+        }
+        body.push_str(sep);
+        body.push_str(name);
+    }
+    Some(TrayNotification {
+        title: title.replace("{}", &names.len().to_string()),
+        body,
+        level,
+        subject: None,
+    })
 }
 
 #[cfg(test)]
@@ -1464,6 +1563,57 @@ type = "ping"
         st.apply_result(0, 1, make_res(false));
         assert_eq!(st.sections[0].checks[0].blocked_by.as_deref(), Some("B"));
         assert_eq!(st.sections[0].checks[1].blocked_by, None);
+    }
+
+    #[test]
+    fn host_notices_are_gathered_into_one_balloon() {
+        let mut checks = Vec::new();
+        for name in ["NAS", "Proxmox", "Pi-hole"] {
+            let mut c = make_check(name, "ping", false);
+            c.notify = true;
+            checks.push(c);
+        }
+        let cfg = AppConfig {
+            language: crate::i18n::Language::En,
+            sections: vec![make_section("LAN", checks)],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        for ci in 0..3 {
+            st.apply_result(0, ci, make_res(true));
+        }
+        for ci in 0..3 {
+            st.apply_result(0, ci, make_res(false));
+        }
+        st.pending_notifications.push_back(TrayNotification {
+            title: "Update".into(),
+            body: String::new(),
+            level: TrayNotifyLevel::Info,
+            subject: None,
+        });
+        assert_eq!(st.pending_notifications.len(), 4);
+
+        let t0 = std::time::Instant::now();
+        assert!(st.take_notification_at(t0).is_none(), "host notices wait");
+        assert!(st
+            .take_notification_at(t0 + std::time::Duration::from_secs(1))
+            .is_none());
+        let merged = st.take_notification_at(t0 + NOTIFY_GATHER).unwrap();
+        assert_eq!(merged.title, "Netmon Widget — 3 hosts down");
+        assert_eq!(merged.body, "NAS, Proxmox, Pi-hole");
+        assert_eq!(merged.level, TrayNotifyLevel::Error);
+        // Anything else that was queued follows without another delay
+        let next = st.take_notification_at(t0 + NOTIFY_GATHER).unwrap();
+        assert_eq!(next.title, "Update");
+        assert!(st.take_notification_at(t0 + NOTIFY_GATHER).is_none());
+
+        // A lone host notice keeps its own wording
+        st.apply_result(0, 1, make_res(true));
+        let t1 = std::time::Instant::now();
+        assert!(st.take_notification_at(t1).is_none());
+        let single = st.take_notification_at(t1 + NOTIFY_GATHER).unwrap();
+        assert!(single.body.starts_with("Proxmox"), "{}", single.body);
+        assert!(st.pending_notifications.is_empty());
     }
 
     #[test]
