@@ -258,7 +258,14 @@ pub struct AppState {
     pub notifications_muted: bool,
     pub notifications_muted_until: Option<std::time::Instant>,
     pub pending_notifications: std::collections::VecDeque<TrayNotification>,
+    /// Between a system suspend and the resume notice: results are dropped.
+    pub power_suspended: bool,
+    /// After resume, failures are ignored until the network has come back up.
+    pub resume_grace_until: Option<std::time::Instant>,
 }
+
+/// How long failures are ignored after the system resumes from sleep or hibernation.
+pub const RESUME_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl AppState {
     pub fn from_config(cfg: &AppConfig) -> Self {
@@ -311,6 +318,8 @@ impl AppState {
             notifications_muted: false,
             notifications_muted_until: None,
             pending_notifications: std::collections::VecDeque::new(),
+            power_suspended: false,
+            resume_grace_until: None,
         }
     }
 
@@ -402,6 +411,30 @@ impl AppState {
         self.notifications_muted
     }
 
+    pub fn on_system_suspend(&mut self) {
+        self.power_suspended = true;
+    }
+
+    pub fn on_system_resume(&mut self) {
+        self.power_suspended = false;
+        self.resume_grace_until = Some(std::time::Instant::now() + RESUME_GRACE);
+    }
+
+    /// True while results would only reflect the machine's own network being down.
+    fn ignores_failures_for_power(&mut self) -> bool {
+        if self.power_suspended {
+            return true;
+        }
+        match self.resume_grace_until {
+            Some(until) if std::time::Instant::now() < until => true,
+            Some(_) => {
+                self.resume_grace_until = None;
+                false
+            }
+            None => false,
+        }
+    }
+
     pub fn toggle_section_collapsed(&mut self, sec_idx: usize) {
         if let Some(sec) = self.sections.get_mut(sec_idx) {
             sec.collapsed = !sec.collapsed;
@@ -444,6 +477,10 @@ impl AppState {
     }
 
     pub fn apply_result(&mut self, section_idx: usize, check_idx: usize, res: CheckResult) {
+        // Around sleep the local link is down: a failure says nothing about the host.
+        if self.power_suspended || (!res.ok && self.ignores_failures_for_power()) {
+            return;
+        }
         let lang = self.config.language;
         let muted = self.is_notifications_muted();
         if let Some(sec) = self.sections.get_mut(section_idx) {
@@ -1080,6 +1117,40 @@ type = "ping"
         assert_eq!(st.pending_notifications.len(), 1);
         let n2 = st.pending_notifications.pop_front().unwrap();
         assert_eq!(n2.level, TrayNotifyLevel::Info);
+    }
+
+    #[test]
+    fn failures_around_sleep_neither_flip_status_nor_notify() {
+        let mut chk = make_check("Router", "ping", false);
+        chk.notify = true;
+        let cfg = AppConfig {
+            language: crate::i18n::Language::En,
+            sections: vec![make_section("LAN", vec![chk])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        st.apply_result(0, 0, make_res(true));
+
+        // Results while suspending are dropped, whatever they are
+        st.on_system_suspend();
+        st.apply_result(0, 0, make_res(false));
+        st.apply_result(0, 0, make_res(false));
+        assert!(st.sections[0].checks[0].result.as_ref().unwrap().ok);
+        assert_eq!(st.sections[0].checks[0].consecutive_failures, 0);
+
+        // During the resume grace failures are ignored, successes still count
+        st.on_system_resume();
+        st.apply_result(0, 0, make_res(false));
+        st.apply_result(0, 0, make_res(true));
+        assert!(st.sections[0].checks[0].result.as_ref().unwrap().ok);
+        assert!(st.pending_notifications.is_empty());
+
+        // Once the grace is over, a failure is a failure again
+        st.resume_grace_until = Some(std::time::Instant::now());
+        st.apply_result(0, 0, make_res(false));
+        assert!(!st.sections[0].checks[0].result.as_ref().unwrap().ok);
+        assert_eq!(st.pending_notifications.len(), 1);
+        assert!(st.resume_grace_until.is_none());
     }
 
     #[test]

@@ -31,6 +31,13 @@ const WM_DESTROY: u32 = 0x0002;
 const WM_LBUTTONUP: u32 = 0x0202;
 const WM_LBUTTONDBLCLK: u32 = 0x0203;
 const WM_RBUTTONUP: u32 = 0x0205;
+const WM_POWERBROADCAST: u32 = 0x0218;
+/// Reposted power event, so the message loop (which holds the state) can handle it.
+const WM_APP_POWER: u32 = WM_APP + 3;
+
+const PBT_APMSUSPEND: usize = 0x0004;
+const PBT_APMRESUMESUSPEND: usize = 0x0007;
+const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
 
 const WS_POPUP: DWORD = 0x8000_0000;
 const WS_EX_TOOLWINDOW: DWORD = 0x0000_0080;
@@ -693,6 +700,16 @@ unsafe fn run_tray(
             continue;
         }
 
+        if msg.message == WM_APP_POWER {
+            let mut st = state.lock().unwrap();
+            match msg.w_param {
+                PBT_APMSUSPEND => st.on_system_suspend(),
+                PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => st.on_system_resume(),
+                _ => {}
+            }
+            continue;
+        }
+
         if msg.message == WM_APP + 1 || msg.message == WM_APP + 2 {
             let lparam = msg.l_param as u32;
             if lparam == WM_LBUTTONUP || lparam == WM_RBUTTONUP {
@@ -759,6 +776,10 @@ unsafe extern "system" fn window_proc(
         m if m == WM_APP + 1 => {
             PostMessageW(hwnd, WM_APP + 2, w_param, l_param);
             0
+        }
+        WM_POWERBROADCAST => {
+            PostMessageW(hwnd, WM_APP_POWER, w_param, l_param);
+            1
         }
         WM_DESTROY => {
             PostQuitMessage(0);
