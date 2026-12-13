@@ -26,6 +26,10 @@ pub struct CheckState {
     pub blocked_by: Option<String>,
     /// The going-down notice was withheld because of a down parent: skip the recovery one too.
     pub down_notice_suppressed: bool,
+    /// When the shown status began: the first failed check of an outage, or the recovery.
+    pub status_since: Option<DateTime<Local>>,
+    /// First failure of the current run of failures, before `fail_threshold` is reached.
+    pub failing_since: Option<DateTime<Local>>,
 }
 
 impl CheckState {
@@ -39,6 +43,8 @@ impl CheckState {
             consecutive_failures: 0,
             blocked_by: None,
             down_notice_suppressed: false,
+            status_since: None,
+            failing_since: None,
         }
     }
 
@@ -607,6 +613,8 @@ impl AppState {
                     consecutive_failures: existing.map(|ch| ch.consecutive_failures).unwrap_or(0),
                     blocked_by: None,
                     down_notice_suppressed: existing.is_some_and(|ch| ch.down_notice_suppressed),
+                    status_since: existing.and_then(|ch| ch.status_since),
+                    failing_since: existing.and_then(|ch| ch.failing_since),
                 });
             }
             new_sections.push(SectionState {
@@ -788,11 +796,13 @@ impl AppState {
 
                 let effective_ok = if res.ok {
                     ch.consecutive_failures = 0;
+                    ch.failing_since = None;
                     ch.ok_count = ch.ok_count.saturating_add(1);
                     ch.last_ok_at = Some(res.timestamp);
                     true
                 } else {
                     ch.consecutive_failures = ch.consecutive_failures.saturating_add(1);
+                    ch.failing_since.get_or_insert(res.timestamp);
                     ch.consecutive_failures < threshold
                 };
 
@@ -808,6 +818,13 @@ impl AppState {
 
                 self.uptime_history
                     .record(&ch.config, res.timestamp.timestamp(), res.ok);
+                // A host up at start has no known "since"; one down at start is down
+                // at least since its first failure.
+                if !res.ok && prev_ok != Some(false) {
+                    ch.status_since = ch.failing_since.or(Some(res.timestamp));
+                } else if res.ok && prev_ok == Some(false) {
+                    ch.status_since = Some(res.timestamp);
+                }
                 // A host whose going-down notice was withheld and is still down gets
                 // another chance once its parent is back: its failure is then its own.
                 let renotify = !res.ok && ch.down_notice_suppressed;
@@ -887,6 +904,8 @@ impl AppState {
         {
             ch.config.snoozed_until = until;
             ch.consecutive_failures = 0;
+            ch.failing_since = None;
+            ch.status_since = None;
             // After a pause the old status is stale: show "pending" until the next check.
             ch.result = None;
         }
@@ -1733,6 +1752,34 @@ type = "ping"
         assert!(st.sections[0].checks[1].result.as_ref().unwrap().ok);
         st.apply_result(0, 0, make_res(true));
         assert!(st.pending_notifications.is_empty());
+    }
+
+    #[test]
+    fn status_since_starts_at_the_first_failure_of_an_outage() {
+        let mut nas = make_check("NAS", "ping", false);
+        nas.fail_threshold = Some(2);
+        let cfg = AppConfig {
+            sections: vec![make_section("LAN", vec![nas])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        st.apply_result(0, 0, make_res(true));
+        assert!(st.sections[0].checks[0].status_since.is_none());
+
+        let first = make_res(false);
+        let first_at = first.timestamp;
+        st.apply_result(0, 0, first);
+        assert!(
+            st.sections[0].checks[0].status_since.is_none(),
+            "below threshold"
+        );
+        st.apply_result(0, 0, make_res(false));
+        assert_eq!(st.sections[0].checks[0].status_since, Some(first_at));
+
+        let back = make_res(true);
+        let back_at = back.timestamp;
+        st.apply_result(0, 0, back);
+        assert_eq!(st.sections[0].checks[0].status_since, Some(back_at));
     }
 
     #[test]

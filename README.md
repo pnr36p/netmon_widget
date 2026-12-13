@@ -25,6 +25,7 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 - **Floating tooltip & uptime history:**
   - Rendered in an independent Win32 popup window so it is never clipped by narrow widget widths.
   - Displays target, current status, latency (ms), last check time, plus **Session**, **Day**, **Week**, and **Month** uptime percentages (persisted in `netmon_history.dat`).
+  - Says how long the status has held: "Offline • since 03:12 (2 h 15 min)", counted from the first failed check of the outage or from the recovery.
 - **Per-host popup notifications (opt-in):**
   - Disabled by default (`notify = false`). When enabled, sends Windows tray balloon notifications on status transitions (host down / back online).
   - Notices that arrive within 3 seconds of each other are merged into one balloon per direction: "3 hosts down: NAS, Proxmox, Pi-hole".

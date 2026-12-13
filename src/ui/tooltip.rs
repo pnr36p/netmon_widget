@@ -27,6 +27,45 @@ fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
     }
 }
 
+/// "2 h 15 min" style: the two largest units, enough to say how long a status has held.
+fn fmt_duration(secs: i64, lang: Language) -> String {
+    let s = tr(lang);
+    let secs = secs.max(0);
+    let (d, h, m) = (secs / 86_400, secs % 86_400 / 3600, secs % 3600 / 60);
+    if d > 0 {
+        format!("{} {} {} {}", d, s.tt_unit_day, h, s.tt_unit_hour)
+    } else if h > 0 {
+        format!("{} {} {} {}", h, s.tt_unit_hour, m, s.tt_unit_min)
+    } else if m > 0 {
+        format!("{} {}", m, s.tt_unit_min)
+    } else {
+        format!("{} {}", secs, s.tt_unit_sec)
+    }
+}
+
+/// " • since 03:12 (2 h 15 min)", or nothing when the start of the status is unknown.
+fn since_suffix(
+    check: &CheckState,
+    now: chrono::DateTime<chrono::Local>,
+    lang: Language,
+) -> String {
+    let Some(since) = check.status_since else {
+        return String::new();
+    };
+    let fmt = if since.date_naive() == now.date_naive() {
+        "%H:%M"
+    } else {
+        "%d.%m %H:%M"
+    };
+    format!(
+        " • {} ({})",
+        tr(lang)
+            .tt_since
+            .replacen("{}", &since.format(fmt).to_string(), 1),
+        fmt_duration((now - since).num_seconds(), lang)
+    )
+}
+
 /// Label for the check-specific `detail` line, which reads differently per check type.
 fn detail_label(kind: &str, lang: Language) -> &'static str {
     let s = tr(lang);
@@ -148,6 +187,7 @@ fn build_content(
                 })
                 .unwrap_or_else(|| "OK".into());
             let mut status_line = format!("{} ({})", s.tt_status_online, ms_str);
+            status_line.push_str(&since_suffix(check, now, lang));
             if check.is_cert_expiring_soon() {
                 if let Some(days) = res.cert_days_left {
                     let cert_msg = s.tt_cert_expires_in.replacen("{}", &days.to_string(), 1);
@@ -191,13 +231,14 @@ fn build_content(
             }
         }
         Some(res) => {
-            let (status_line, status_color) = if let Some(cause) = &check.blocked_by {
+            let (mut status_line, status_color) = if let Some(cause) = &check.blocked_by {
                 (s.tt_status_blocked.replacen("{}", cause, 1), colors.pending)
             } else if optional_tag {
                 (s.tt_status_opt_down.to_string(), colors.warn)
             } else {
                 (s.tt_status_offline.to_string(), colors.crit)
             };
+            status_line.push_str(&since_suffix(check, now, lang));
             let error_line = res
                 .error
                 .as_ref()
@@ -915,6 +956,44 @@ mod tests {
             &crate::theme::CLASSIC_DARK.popup,
         );
         assert_eq!(down.detail_line, None);
+    }
+
+    #[test]
+    fn tooltip_says_how_long_the_status_has_held() {
+        let cfg = CheckConfig {
+            name: "NAS".into(),
+            host: "192.168.4.10".into(),
+            kind: "ping".into(),
+            ..Default::default()
+        };
+        let mut st = CheckState::new(cfg);
+        let now = Local::now();
+        st.result = Some(CheckResult {
+            ok: false,
+            latency_ms: None,
+            cert_days_left: None,
+            detail: None,
+            packets: None,
+            error: Some("Timeout".into()),
+            timestamp: now,
+        });
+        let colors = &crate::theme::CLASSIC_DARK.popup;
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert!(!tip.status_line.contains("since"), "{}", tip.status_line);
+
+        let since = now - chrono::Duration::minutes(135);
+        st.status_since = Some(since);
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        let fmt = if since.date_naive() == now.date_naive() {
+            "%H:%M"
+        } else {
+            "%d.%m %H:%M"
+        };
+        let expected = format!(" • since {} (2 h 15 min)", since.format(fmt));
+        assert!(tip.status_line.ends_with(&expected), "{}", tip.status_line);
+
+        assert_eq!(fmt_duration(42, Language::En), "42 s");
+        assert_eq!(fmt_duration(90_000, Language::En), "1 d 1 h");
     }
 
     #[test]
