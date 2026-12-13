@@ -33,7 +33,7 @@ fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
 }
 
 /// "2 h 15 min" style: the two largest units, enough to say how long a status has held.
-fn fmt_duration(secs: i64, lang: Language) -> String {
+pub(crate) fn fmt_duration(secs: i64, lang: Language) -> String {
     let s = tr(lang);
     let secs = secs.max(0);
     let (d, h, m) = (secs / 86_400, secs % 86_400 / 3600, secs % 3600 / 60);

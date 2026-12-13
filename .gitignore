@@ -13,6 +13,7 @@ Network.csv
 network.csv
 netmon_history.dat
 *.dat
+netmon_events.log*
 
 # OS & editor files
 .DS_Store

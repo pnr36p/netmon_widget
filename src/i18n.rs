@@ -58,6 +58,7 @@ pub struct Strings {
     pub menu_import_csv: &'static str,
     pub menu_export_csv: &'static str,
     pub menu_edit_config: &'static str,
+    pub menu_open_event_log: &'static str,
     pub menu_close_app: &'static str,
 
     // Настройки
@@ -250,6 +251,7 @@ const RU: Strings = Strings {
     menu_import_csv: "Импортировать Network.csv",
     menu_export_csv: "Экспортировать Network.csv",
     menu_edit_config: "Редактировать netmon_widget.toml",
+    menu_open_event_log: "Открыть журнал событий",
     menu_close_app: "Закрыть Netmon Widget",
 
     settings_title: "Настройки Netmon Widget",
@@ -438,6 +440,7 @@ const EN: Strings = Strings {
     menu_import_csv: "Import Network.csv",
     menu_export_csv: "Export Network.csv",
     menu_edit_config: "Edit netmon_widget.toml",
+    menu_open_event_log: "Open event log",
     menu_close_app: "Close Netmon Widget",
 
     settings_title: "Netmon Widget Settings",
@@ -625,6 +628,7 @@ const HR: Strings = Strings {
     menu_import_csv: "Uvezi Network.csv",
     menu_export_csv: "Izvezi Network.csv",
     menu_edit_config: "Uredi netmon_widget.toml",
+    menu_open_event_log: "Otvori dnevnik događaja",
     menu_close_app: "Zatvori Netmon Widget",
 
     settings_title: "Postavke Netmon Widget",

@@ -2,6 +2,7 @@
 
 mod checks;
 mod config;
+mod eventlog;
 mod history;
 mod i18n;
 mod monitor;

@@ -320,6 +320,8 @@ pub struct AppState {
     pub local_net_down: bool,
     /// A link has been seen since start; only losing one is worth a notice.
     pub local_net_seen_up: bool,
+    /// Where status transitions are written; `None` in tests.
+    pub event_log: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -399,6 +401,7 @@ impl AppState {
             notify_gather_since: None,
             local_net_down: false,
             local_net_seen_up: false,
+            event_log: (!cfg!(test)).then(crate::eventlog::log_path),
         }
         .with_dependencies()
     }
@@ -559,6 +562,12 @@ impl AppState {
         self.pending_notifications.pop_front()
     }
 
+    fn log_event(&self, line: &str) {
+        if let Some(path) = &self.event_log {
+            crate::eventlog::append(path, line);
+        }
+    }
+
     fn push_notification(&mut self, notif: TrayNotification) {
         if self.pending_notifications.len() >= 32 {
             self.pending_notifications.pop_front();
@@ -664,9 +673,11 @@ impl AppState {
 
     pub fn on_system_suspend(&mut self) {
         self.power_suspended = true;
+        self.log_event("SLEEP  system suspend");
     }
 
     pub fn on_system_resume(&mut self) {
+        self.log_event("WAKE   system resume");
         self.power_suspended = false;
         self.resume_grace_until = Some(std::time::Instant::now() + RESUME_GRACE);
     }
@@ -682,6 +693,7 @@ impl AppState {
                 return;
             }
             self.local_net_down = false;
+            self.log_event("NET    network is back");
             let until = std::time::Instant::now() + NET_BACK_GRACE;
             self.resume_grace_until = Some(self.resume_grace_until.map_or(until, |u| u.max(until)));
             if !quiet {
@@ -698,6 +710,7 @@ impl AppState {
             return;
         }
         self.local_net_down = true;
+        self.log_event("NET    no network: no adapter is up with a gateway");
         // Hosts that failed just before the loss was noticed failed because of it:
         // drop their queued notices, and with them the "back online" ones to come.
         let mut dropped: Vec<String> = self
@@ -843,6 +856,7 @@ impl AppState {
 
                 self.uptime_history
                     .record(&ch.config, res.timestamp.timestamp(), res.ok);
+                let log_line = transition_log_line(&ch.config, prev_ok, &res, ch.status_since);
                 // A host up at start has no known "since"; one down at start is down
                 // at least since its first failure.
                 if !res.ok && prev_ok != Some(false) {
@@ -895,6 +909,9 @@ impl AppState {
                     }
                 }
                 ch.result = Some(res);
+                if let (Some(line), Some(path)) = (log_line, &self.event_log) {
+                    crate::eventlog::append(path, &line);
+                }
             }
         }
         while self.pending_notifications.len() > 32 {
@@ -1229,6 +1246,41 @@ fn build_status_notification(
             body,
             level: TrayNotifyLevel::Info,
             subject: Some(cfg.name.clone()),
+        });
+    }
+    None
+}
+
+/// `DOWN   NAS (192.168.4.10, ping) — Timeout` or `UP     NAS (…) — 4 ms, down 2 h 15 min`.
+/// Hosts found up at start are not logged, those found down are.
+fn transition_log_line(
+    cfg: &CheckConfig,
+    prev_ok: Option<bool>,
+    res: &CheckResult,
+    since: Option<DateTime<Local>>,
+) -> Option<String> {
+    let host = format!("{} ({}, {})", cfg.name, cfg.host, cfg.base_kind());
+    if !res.ok && prev_ok != Some(false) {
+        let reason = res.error.as_deref().filter(|e| !e.trim().is_empty());
+        return Some(match reason {
+            Some(e) => format!("DOWN   {} — {}", host, e.trim()),
+            None => format!("DOWN   {}", host),
+        });
+    }
+    if res.ok && prev_ok == Some(false) {
+        let mut parts = Vec::new();
+        if let Some(ms) = res.latency_ms {
+            parts.push(format!("{} ms", ms));
+        }
+        if let Some(t) = since {
+            let secs = (res.timestamp - t).num_seconds();
+            let dur = crate::ui::tooltip::fmt_duration(secs, crate::i18n::Language::En);
+            parts.push(format!("down {}", dur));
+        }
+        return Some(if parts.is_empty() {
+            format!("UP     {}", host)
+        } else {
+            format!("UP     {} — {}", host, parts.join(", "))
         });
     }
     None
@@ -1806,6 +1858,40 @@ type = "ping"
         let back_at = back.timestamp;
         st.apply_result(0, 0, back);
         assert_eq!(st.sections[0].checks[0].status_since, Some(back_at));
+    }
+
+    #[test]
+    fn transitions_are_written_to_the_event_log() {
+        let mut nas = make_check("NAS", "ping", false);
+        nas.host = "192.168.4.10".into();
+        let cfg = AppConfig {
+            sections: vec![make_section("LAN", vec![nas])],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        assert!(st.event_log.is_none(), "tests never write the real log");
+        let path =
+            std::env::temp_dir().join(format!("netmon_events_test_{}.log", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        st.event_log = Some(path.clone());
+
+        st.apply_result(0, 0, make_res(true)); // up at start: not logged
+        st.apply_result(0, 0, make_res(false));
+        st.apply_result(0, 0, make_res(false)); // still down: not logged again
+        let mut back = make_res(true);
+        back.timestamp = Local::now() + chrono::Duration::seconds(125);
+        st.apply_result(0, 0, back);
+
+        let log = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let lines: Vec<&str> = log.lines().map(|l| &l[21..]).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "DOWN   NAS (192.168.4.10, ping) — Timeout",
+                "UP     NAS (192.168.4.10, ping) — 2 ms, down 2 min",
+            ]
+        );
     }
 
     #[test]

@@ -27,6 +27,9 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
   - Displays target, current status, latency (ms), last check time, plus **Session**, **Day**, **Week**, and **Month** uptime percentages (persisted in `netmon_history.dat`).
   - Says how long the status has held: "Offline • since 03:12 (2 h 15 min)", counted from the first failed check of the outage or from the recovery.
   - A small bar graph of the last 60 results: bar height is latency, yellow at or above `warn_ms`, a red full bar is a failed check; below it min, median and max latency. Kept in memory only.
+- **Event log (`netmon_events.log`):**
+  - Every status change is a line next to the config: `2026-12-13 03:12:05  DOWN   NAS (192.168.4.10, ping) — Timeout`, then `UP … — 4 ms, down 2 h 15 min`. Also network loss, sleep and resume. All hosts are logged, with or without `notify`.
+  - Tray menu → **Open event log**. Past 1 MB the file moves to `netmon_events.log.1`.
 - **Per-host popup notifications (opt-in):**
   - Disabled by default (`notify = false`). When enabled, sends Windows tray balloon notifications on status transitions (host down / back online).
   - Notices that arrive within 3 seconds of each other are merged into one balloon per direction: "3 hosts down: NAS, Proxmox, Pi-hole".

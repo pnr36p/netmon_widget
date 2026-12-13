@@ -410,6 +410,15 @@ pub fn handle_menu_action(
             let path = crate::config::config_path();
             let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
         }
+        NativeMenuAction::OpenEventLog => {
+            let path = crate::eventlog::log_path();
+            // Notepad would ask whether to create a missing file
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path);
+            let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
+        }
         NativeMenuAction::RestartToUpdate => {
             state.restart_for_update_requested = true;
         }

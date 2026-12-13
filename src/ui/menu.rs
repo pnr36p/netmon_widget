@@ -522,6 +522,7 @@ pub mod native {
         ImportCsv,
         ExportCsv,
         EditConfig,
+        OpenEventLog,
         RestartToUpdate,
         Close,
     }
@@ -878,6 +879,12 @@ pub mod native {
                 s.menu_edit_config,
                 false,
                 NativeMenuAction::EditConfig,
+            );
+            mb.add_item(
+                hmenu,
+                s.menu_open_event_log,
+                false,
+                NativeMenuAction::OpenEventLog,
             );
             mb.add_sep(hmenu);
             if update_ready {
