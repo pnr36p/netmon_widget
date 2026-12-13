@@ -30,6 +30,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
   - Prikazuje se u zasebnom Win32 prozoru pa ga uska širina widgeta nikad ne odsijeca.
   - Prikazuje cilj, trenutno stanje, kašnjenje (ms), vrijeme provjere te postotak dostupnosti za **Sesiju**, **Dan**, **Tjedan** i **Mjesec** (sprema se u `netmon_history.dat`).
   - Navodi koliko dugo stanje traje: „Nedostupan • od 03:12 (2 h 15 min)”, od prve neuspjele provjere ispada ili od oporavka.
+  - Mali stupčasti grafikon zadnjih 60 rezultata: visina stupca je kašnjenje, žuto od `warn_ms` naviše, crveni stupac pune visine je neuspjela provjera; ispod su minimum, medijan i maksimum kašnjenja. Čuva se samo u memoriji.
 - **Skočne obavijesti i način "Ne uznemiravaj":**
   - Zadano isključeno (`notify = false`). Kad je uključeno, šalje Windows obavijesti u trayu pri padu i oporavku čvora.
   - Obavijesti koje stignu unutar 3 sekunde spajaju se u jednu po smjeru: „Nedostupnih čvorova: 3” s popisom NAS, Proxmox, Pi-hole.

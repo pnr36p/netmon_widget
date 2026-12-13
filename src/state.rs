@@ -30,7 +30,12 @@ pub struct CheckState {
     pub status_since: Option<DateTime<Local>>,
     /// First failure of the current run of failures, before `fail_threshold` is reached.
     pub failing_since: Option<DateTime<Local>>,
+    /// Latest results, oldest first: latency in ms, `None` for a failed check.
+    pub latency_history: std::collections::VecDeque<Option<u32>>,
 }
+
+/// How many recent results the tooltip graph shows.
+pub const LATENCY_SAMPLES: usize = 60;
 
 impl CheckState {
     pub fn new(config: CheckConfig) -> Self {
@@ -45,6 +50,7 @@ impl CheckState {
             down_notice_suppressed: false,
             status_since: None,
             failing_since: None,
+            latency_history: std::collections::VecDeque::new(),
         }
     }
 
@@ -59,8 +65,23 @@ impl CheckState {
             && (self.consecutive_failures > 0 || self.result.as_ref().is_some_and(|r| !r.ok))
     }
 
+    fn record_sample(&mut self, res: &CheckResult) {
+        if self.latency_history.len() >= LATENCY_SAMPLES {
+            self.latency_history.pop_front();
+        }
+        let sample = res
+            .ok
+            .then(|| res.latency_ms.unwrap_or(0).min(u32::MAX as u64) as u32);
+        self.latency_history.push_back(sample);
+    }
+
+    /// Latency at or above which an answer counts as slow.
+    pub fn effective_warn_ms(&self) -> Option<u64> {
+        self.config.warn_ms.filter(|&w| w > 0)
+    }
+
     pub fn is_high_latency(&self) -> bool {
-        let Some(warn) = self.config.warn_ms.filter(|&w| w > 0) else {
+        let Some(warn) = self.effective_warn_ms() else {
             return false;
         };
         self.result
@@ -615,6 +636,9 @@ impl AppState {
                     down_notice_suppressed: existing.is_some_and(|ch| ch.down_notice_suppressed),
                     status_since: existing.and_then(|ch| ch.status_since),
                     failing_since: existing.and_then(|ch| ch.failing_since),
+                    latency_history: existing
+                        .map(|ch| ch.latency_history.clone())
+                        .unwrap_or_default(),
                 });
             }
             new_sections.push(SectionState {
@@ -791,6 +815,7 @@ impl AppState {
                     return;
                 }
                 let prev_ok = ch.result.as_ref().map(|r| r.ok);
+                ch.record_sample(&res);
                 let threshold = ch.config.effective_fail_threshold();
                 ch.total_count = ch.total_count.saturating_add(1);
 
@@ -906,6 +931,7 @@ impl AppState {
             ch.consecutive_failures = 0;
             ch.failing_since = None;
             ch.status_since = None;
+            ch.latency_history.clear();
             // After a pause the old status is stale: show "pending" until the next check.
             ch.result = None;
         }

@@ -17,6 +17,11 @@ struct TooltipContent {
     error_line: Option<String>,
     stats_line: Option<String>,
     uptime_line: Option<String>,
+    /// Latency graph of recent results, oldest first, `None` = failed; empty = no graph.
+    spark: Vec<Option<u32>>,
+    /// Bars at or above this latency are drawn in the warning colour.
+    spark_warn: Option<u64>,
+    spark_line: Option<String>,
 }
 
 fn fmt_window_pct(label: &str, w: WindowUptime) -> String {
@@ -171,10 +176,13 @@ fn build_content(
             error_line: None,
             stats_line: None,
             uptime_line,
+            spark: Vec::new(),
+            spark_warn: None,
+            spark_line: None,
         };
     }
 
-    match &check.result {
+    let mut content = match &check.result {
         Some(res) if res.ok => {
             let ms_str = res
                 .latency_ms
@@ -228,6 +236,9 @@ fn build_content(
                     res.timestamp.format("%H:%M:%S")
                 )),
                 uptime_line,
+                spark: Vec::new(),
+                spark_warn: None,
+                spark_line: None,
             }
         }
         Some(res) => {
@@ -265,6 +276,9 @@ fn build_content(
                     last_ok
                 )),
                 uptime_line,
+                spark: Vec::new(),
+                spark_warn: None,
+                spark_line: None,
             }
         }
         None => TooltipContent {
@@ -277,8 +291,29 @@ fn build_content(
             error_line: None,
             stats_line: None,
             uptime_line,
+            spark: Vec::new(),
+            spark_warn: None,
+            spark_line: None,
         },
+    };
+    if check.latency_history.len() >= 2 {
+        content.spark = check.latency_history.iter().copied().collect();
+        content.spark_warn = check.effective_warn_ms();
+        content.spark_line = latency_stats(&content.spark).map(|(min, med, max)| {
+            s.tt_latency_stats
+                .replacen("{}", &min.to_string(), 1)
+                .replacen("{}", &med.to_string(), 1)
+                .replacen("{}", &max.to_string(), 1)
+        });
     }
+    content
+}
+
+/// `(min, median, max)` latency of the answered checks.
+fn latency_stats(samples: &[Option<u32>]) -> Option<(u32, u32, u32)> {
+    let mut v: Vec<u32> = samples.iter().flatten().copied().collect();
+    v.sort_unstable();
+    Some((*v.first()?, v[v.len() / 2], *v.last()?))
 }
 
 #[cfg(target_os = "windows")]
@@ -519,6 +554,58 @@ mod win {
         SelectObject(hdc, old);
     }
 
+    const SPARK_H: f32 = 22.0;
+    const SPARK_MIN_W: f32 = 200.0;
+
+    /// Bar per result, newest on the right: height is latency against the largest
+    /// one shown, a failed check is a full bar in the critical colour.
+    unsafe fn draw_spark(hdc: HDC, rc: RECT, c: &TooltipContent, colors: &PopupColors) {
+        let slots = crate::state::LATENCY_SAMPLES.max(c.spark.len());
+        let w = (rc.right - rc.left).max(1);
+        let h = (rc.bottom - rc.top).max(2);
+        let slot_w = w as f32 / slots as f32;
+        let spacing = if slot_w >= 3.0 { 1 } else { 0 };
+        let max = c.spark.iter().flatten().copied().max().unwrap_or(1).max(1);
+        let first_slot = slots - c.spark.len();
+
+        let ok_brush = CreateSolidBrush(colorref(colors.ok));
+        let warn_brush = CreateSolidBrush(colorref(colors.warn));
+        let crit_brush = CreateSolidBrush(colorref(colors.crit));
+        let base_brush = CreateSolidBrush(colorref(colors.separator));
+        let bottom = rc.bottom - 1;
+        let base = RECT {
+            left: rc.left,
+            top: bottom,
+            right: rc.right,
+            bottom: rc.bottom,
+        };
+        FillRect(hdc, &base, base_brush);
+        for (i, sample) in c.spark.iter().enumerate() {
+            let slot = first_slot + i;
+            let left = rc.left + (slot as f32 * slot_w).round() as i32;
+            let right =
+                (rc.left + ((slot + 1) as f32 * slot_w).round() as i32 - spacing).max(left + 1);
+            let (bar_h, brush) = match *sample {
+                None => (h - 1, crit_brush),
+                Some(ms) => {
+                    let bar_h = ((ms as f32 / max as f32) * (h - 1) as f32).round() as i32;
+                    let slow = c.spark_warn.is_some_and(|w| ms as u64 >= w);
+                    (bar_h.max(1), if slow { warn_brush } else { ok_brush })
+                }
+            };
+            let bar = RECT {
+                left,
+                top: bottom - bar_h,
+                right,
+                bottom,
+            };
+            FillRect(hdc, &bar, brush);
+        }
+        for b in [ok_brush, warn_brush, crit_brush, base_brush] {
+            DeleteObject(b as HGDIOBJ);
+        }
+    }
+
     unsafe fn compute_layout(hwnd: HWND, c: &TooltipContent, scale: f32) -> (i32, i32) {
         let hdc = GetDC(hwnd);
         let pad_x = (10.0 * scale).round() as i32;
@@ -551,6 +638,15 @@ mod win {
             let (fw, fh) = measure_line(hdc, font_small, st, max_text_w);
             content_w = content_w.max(fw);
             content_h += gap + fh;
+        }
+        if !c.spark.is_empty() {
+            content_w = content_w.max((SPARK_MIN_W * scale).round() as i32);
+            content_h += gap + (SPARK_H * scale).round() as i32;
+        }
+        if let Some(sl) = &c.spark_line {
+            let (lw, lh) = measure_line(hdc, font_small, sl, max_text_w);
+            content_w = content_w.max(lw);
+            content_h += gap + lh;
         }
         if let Some(up) = &c.uptime_line {
             let (uw, uh) = measure_line(hdc, font_small, up, max_text_w);
@@ -665,6 +761,18 @@ mod win {
                             let (_, fh) = measure_line(hdc, font_small, stats, text_w);
                             draw_line(hdc, font_small, stats_c, stats, line_rect(y, fh));
                             y += fh + gap;
+                        }
+
+                        if !c.spark.is_empty() {
+                            let sh = (SPARK_H * scale).round() as i32;
+                            draw_spark(hdc, line_rect(y, sh), c, &colors);
+                            y += sh + gap;
+                        }
+
+                        if let Some(sl) = &c.spark_line {
+                            let (_, lh) = measure_line(hdc, font_small, sl, text_w);
+                            draw_line(hdc, font_small, stats_c, sl, line_rect(y, lh));
+                            y += lh + gap;
                         }
 
                         if let Some(up) = &c.uptime_line {
@@ -994,6 +1102,42 @@ mod tests {
 
         assert_eq!(fmt_duration(42, Language::En), "42 s");
         assert_eq!(fmt_duration(90_000, Language::En), "1 d 1 h");
+    }
+
+    #[test]
+    fn tooltip_graphs_recent_latency() {
+        let cfg = CheckConfig {
+            name: "GW".into(),
+            host: "192.168.4.1".into(),
+            kind: "ping".into(),
+            warn_ms: Some(40),
+            ..Default::default()
+        };
+        let mut st = CheckState::new(cfg);
+        st.result = Some(CheckResult {
+            ok: true,
+            latency_ms: Some(5),
+            cert_days_left: None,
+            detail: None,
+            packets: None,
+            error: None,
+            timestamp: Local::now(),
+        });
+        let colors = &crate::theme::CLASSIC_DARK.popup;
+        st.latency_history.push_back(Some(5));
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert!(tip.spark.is_empty(), "one sample is not a graph");
+
+        st.latency_history
+            .extend([None, Some(3), Some(45), Some(5)]);
+        let tip = build_content(&st, dummy_windows(), Language::En, colors);
+        assert_eq!(tip.spark, vec![Some(5), None, Some(3), Some(45), Some(5)]);
+        assert_eq!(tip.spark_warn, Some(40));
+        assert_eq!(
+            tip.spark_line.as_deref(),
+            Some("Latency: min 3 • median 5 • max 45 ms")
+        );
+        assert_eq!(latency_stats(&[None, None]), None);
     }
 
     #[test]
