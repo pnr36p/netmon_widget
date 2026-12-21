@@ -234,6 +234,7 @@ fn setup_custom_fonts(ctx: &eframe::egui::Context) {
 }
 
 fn main() -> eframe::Result<()> {
+    eventlog::install_panic_hook();
     platform::enable_per_monitor_dpi_awareness();
     updater::cleanup_old_files();
     if matches!(updater::apply_staged_and_restart(), Ok(true)) {
@@ -390,8 +391,13 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    // A START without a later EXIT in netmon_events.log means the process died abruptly.
+    eventlog::append(
+        &eventlog::log_path(),
+        &format!("START  netmon_widget v{}", env!("CARGO_PKG_VERSION")),
+    );
     let state_for_app = app_state.clone();
-    eframe::run_native(
+    let result = eframe::run_native(
         "netmon_widget",
         options,
         Box::new(move |cc| {
@@ -411,5 +417,11 @@ fn main() -> eframe::Result<()> {
                 restarting_for_update: false,
             }))
         }),
-    )
+    );
+    let line = match &result {
+        Ok(()) => "EXIT   clean".to_string(),
+        Err(e) => format!("EXIT   error: {e}"),
+    };
+    eventlog::append(&eventlog::log_path(), &line);
+    result
 }

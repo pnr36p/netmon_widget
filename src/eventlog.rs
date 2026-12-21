@@ -31,9 +31,85 @@ pub fn append(path: &Path, line: &str) {
     let _ = write!(file, "{}  {}\r\n", stamp, line);
 }
 
+pub fn crash_path() -> PathBuf {
+    let mut p = log_path();
+    p.set_file_name("netmon_crash.log");
+    p
+}
+
+/// Release builds use `panic = "abort"` and have no console, so a panic would otherwise
+/// end the process without a trace. The hook runs before the abort.
+pub fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let text = describe_panic(
+            thread.name().unwrap_or("<unnamed>"),
+            info.location().map(|l| (l.file(), l.line(), l.column())),
+            payload_str(info.payload()),
+        );
+        append(&crash_path(), &text);
+        append(&log_path(), "PANIC  see netmon_crash.log");
+        previous(info);
+    }));
+}
+
+fn payload_str(payload: &(dyn std::any::Any + Send)) -> &str {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        s
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s
+    } else {
+        "<non-string panic payload>"
+    }
+}
+
+fn describe_panic(thread: &str, location: Option<(&str, u32, u32)>, message: &str) -> String {
+    let at = match location {
+        Some((file, line, col)) => format!("{file}:{line}:{col}"),
+        None => "<unknown location>".to_string(),
+    };
+    format!(
+        "v{} panic in thread '{}' at {}: {}",
+        env!("CARGO_PKG_VERSION"),
+        thread,
+        at,
+        message
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panic_description_carries_thread_location_and_message() {
+        let s = describe_panic("main", Some(("src/x.rs", 7, 3)), "boom");
+        assert!(s.contains("thread 'main' at src/x.rs:7:3: boom"), "{s}");
+        let s = describe_panic("t", None, "boom");
+        assert!(s.contains("<unknown location>: boom"), "{s}");
+    }
+
+    #[test]
+    fn installed_hook_writes_crash_and_event_lines() {
+        // In tests both paths resolve into the temp dir, never next to a real config.
+        let _ = std::fs::remove_file(crash_path());
+        install_panic_hook();
+        let _ = std::panic::catch_unwind(|| panic!("hook-probe"));
+        let crash = std::fs::read_to_string(crash_path()).unwrap();
+        assert!(crash.contains("hook-probe"), "{crash}");
+        let events = std::fs::read_to_string(log_path()).unwrap();
+        assert!(events.contains("PANIC  see netmon_crash.log"), "{events}");
+        let _ = std::fs::remove_file(crash_path());
+        let _ = std::fs::remove_file(log_path());
+    }
+
+    #[test]
+    fn payload_text_is_extracted_from_str_and_string() {
+        assert_eq!(payload_str(&"lit"), "lit");
+        assert_eq!(payload_str(&String::from("owned")), "owned");
+        assert_eq!(payload_str(&42u8), "<non-string panic payload>");
+    }
 
     #[test]
     fn a_full_log_is_moved_aside() {
