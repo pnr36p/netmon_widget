@@ -33,8 +33,26 @@ type MONITORENUMPROC = unsafe extern "system" fn(
     lparam: LPARAM,
 ) -> BOOL;
 
+#[repr(C)]
+struct DISPLAY_DEVICEW {
+    cb: u32,
+    device_name: [u16; 32],
+    device_string: [u16; 128],
+    state_flags: u32,
+    device_id: [u16; 128],
+    device_key: [u16; 128],
+}
+
+const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
+
 #[link(name = "user32")]
 extern "system" {
+    fn EnumDisplayDevicesW(
+        lp_device: *const u16,
+        i_dev_num: u32,
+        lp_display_device: *mut DISPLAY_DEVICEW,
+        dw_flags: u32,
+    ) -> BOOL;
     fn EnumDisplayMonitors(
         hdc: HDC,
         lprc_clip: *const RECT,
@@ -46,7 +64,10 @@ extern "system" {
 
 #[derive(Debug, Clone)]
 pub struct MonitorInfo {
+    /// Device interface path of the attached monitor; the GDI name if Windows gives none
     pub id: String,
+    /// `\\.\DISPLAYn`: Windows renumbers these, so it only matches configs saved by older versions
+    pub gdi_name: String,
     pub is_primary: bool,
     pub monitor_rect: Rect,
     pub work_rect: Rect,
@@ -108,6 +129,30 @@ fn query_monitor_scale(hmon: HMONITOR) -> f32 {
     1.0
 }
 
+fn from_wide(buf: &[u16]) -> String {
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len])
+}
+
+/// `gdi_name` must be NUL-terminated
+fn query_monitor_interface_name(gdi_name: &[u16]) -> Option<String> {
+    let id = unsafe {
+        let mut dev: DISPLAY_DEVICEW = std::mem::zeroed();
+        dev.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+        if EnumDisplayDevicesW(
+            gdi_name.as_ptr(),
+            0,
+            &mut dev,
+            EDD_GET_DEVICE_INTERFACE_NAME,
+        ) == 0
+        {
+            return None;
+        }
+        from_wide(&dev.device_id)
+    };
+    (!id.is_empty()).then_some(id)
+}
+
 fn to_rect(r: &RECT) -> Rect {
     Rect::from_min_max(
         Pos2::new(r.left as f32, r.top as f32),
@@ -125,14 +170,11 @@ unsafe extern "system" fn enum_proc(
     let mut info: MONITORINFOEXW = std::mem::zeroed();
     info.cb_size = std::mem::size_of::<MONITORINFOEXW>() as u32;
     if GetMonitorInfoW(hmon, &mut info) != 0 {
-        let len = info
-            .sz_device
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(info.sz_device.len());
-        let id = String::from_utf16_lossy(&info.sz_device[..len]);
+        let gdi_name = from_wide(&info.sz_device);
+        let id = query_monitor_interface_name(&info.sz_device).unwrap_or_else(|| gdi_name.clone());
         list.push(MonitorInfo {
             id,
+            gdi_name,
             is_primary: (info.dw_flags & 1) != 0,
             monitor_rect: to_rect(&info.rc_monitor),
             work_rect: to_rect(&info.rc_work),
@@ -157,7 +199,10 @@ pub fn get_all_monitors() -> Vec<MonitorInfo> {
 }
 
 pub fn find_monitor<'a>(monitors: &'a [MonitorInfo], id: &str) -> Option<&'a MonitorInfo> {
-    monitors.iter().find(|m| m.id == id)
+    monitors
+        .iter()
+        .find(|m| m.id == id)
+        .or_else(|| monitors.iter().find(|m| m.gdi_name == id))
 }
 
 pub fn primary_or_first(monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
@@ -419,12 +464,24 @@ mod tests {
     fn laptop_at(origin: Pos2) -> MonitorInfo {
         let size = Vec2::new(2560.0, 1600.0);
         MonitorInfo {
-            id: r"\\.\DISPLAY1".into(),
+            id: r"\\?\DISPLAY#BOE0985#UID4357".into(),
+            gdi_name: r"\\.\DISPLAY1".into(),
             is_primary: origin == Pos2::ZERO,
             monitor_rect: Rect::from_min_size(origin, size),
             work_rect: Rect::from_min_size(origin, Vec2::new(size.x, 1528.0)),
             scale: 1.5,
         }
+    }
+
+    #[test]
+    fn find_monitor_survives_renumbering_and_accepts_legacy_names() {
+        let mut mon = laptop_at(Pos2::ZERO);
+        let id = mon.id.clone();
+        mon.gdi_name = r"\\.\DISPLAY6".into();
+        let monitors = [mon];
+        assert!(find_monitor(&monitors, &id).is_some());
+        assert!(find_monitor(&monitors, r"\\.\DISPLAY6").is_some());
+        assert!(find_monitor(&monitors, r"\\.\DISPLAY1").is_none());
     }
 
     #[test]

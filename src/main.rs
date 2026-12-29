@@ -281,7 +281,7 @@ fn main() -> eframe::Result<()> {
                     target_mon,
                     snap_thresh(target_mon.scale),
                 );
-                (snapped, saved_id.clone(), false)
+                (snapped, target_mon.id.clone(), false)
             } else if let Some(fallback_mon) = monitor::primary_or_first(&monitors) {
                 let phys_size = window_size * fallback_mon.scale;
                 let rel = cfg.rel_pos.unwrap_or([0.9, 0.05]);
