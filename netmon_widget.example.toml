@@ -44,6 +44,8 @@
 
 interval_sec = 5
 opacity = 0.88
+fade_when_ok = false   # fade the whole widget while there are no errors (hover to restore)
+faded_opacity = 0.12   # 0.05..0.6
 always_on_top = true
 language = "ru"
 theme = "system"   # built-in id (see README) or a custom theme file name from themes/

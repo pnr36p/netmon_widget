@@ -358,6 +358,12 @@ pub struct AppState {
     pub local_net_seen_up: bool,
     /// Where status transitions are written; `None` in tests.
     pub event_log: Option<std::path::PathBuf>,
+    /// `fade_when_ok` may not fade the widget before this moment.
+    pub awake_until: std::time::Instant,
+    /// Share of the dark window backing to keep: 1 normally, 0 when fully faded.
+    pub backdrop: f32,
+    /// The system window border is currently switched off.
+    pub frame_hidden: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -379,6 +385,12 @@ pub const RESUME_GRACE: std::time::Duration = std::time::Duration::from_secs(60)
 
 /// How long failures are ignored once the local link is back: DHCP, DNS and tunnels settle.
 pub const NET_BACK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long the widget stays opaque after the last alarm is gone.
+pub const FADE_HOLD_ALARM: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long the widget stays opaque after the pointer leaves it.
+pub const FADE_HOLD_POINTER: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl AppState {
     pub fn from_config(cfg: &AppConfig) -> Self {
@@ -438,6 +450,9 @@ impl AppState {
             local_net_down: false,
             local_net_seen_up: false,
             event_log: (!cfg!(test)).then(crate::eventlog::log_path),
+            awake_until: std::time::Instant::now(),
+            backdrop: 1.0,
+            frame_hidden: false,
         }
         .with_dependencies()
     }
@@ -1203,6 +1218,29 @@ impl AppState {
         }
     }
 
+    /// Something to look at: a critical host is down or not checked yet, there is no
+    /// network, or polling is paused. Warnings and optional hosts do not count.
+    pub fn needs_attention(&self) -> bool {
+        self.local_net_down || self.polling_paused || self.overall_status() != OverallStatus::Ok
+    }
+
+    /// Time left before the widget may fade; zero means fade now.
+    pub fn awake_for(
+        &mut self,
+        now: std::time::Instant,
+        pointer_busy: bool,
+    ) -> std::time::Duration {
+        let hold = if self.needs_attention() {
+            Some(FADE_HOLD_ALARM)
+        } else {
+            pointer_busy.then_some(FADE_HOLD_POINTER)
+        };
+        if let Some(hold) = hold {
+            self.awake_until = self.awake_until.max(now + hold);
+        }
+        self.awake_until.saturating_duration_since(now)
+    }
+
     pub fn status_summary(&self) -> StatusSummary {
         let mut online_count = 0usize;
         let mut total_count = 0usize;
@@ -1939,6 +1977,37 @@ type = "ping"
                 "UP     NAS (192.168.4.10, ping) — 2 ms, down 2 min",
             ]
         );
+    }
+
+    #[test]
+    fn fade_waits_for_alarms_and_pointer() {
+        let cfg = AppConfig {
+            sections: vec![make_section(
+                "All",
+                vec![
+                    make_check("Router", "ping", false),
+                    make_check("Printer", "ping", true),
+                ],
+            )],
+            ..Default::default()
+        };
+        let mut st = AppState::from_config(&cfg);
+        let t0 = st.awake_until;
+        let sec = std::time::Duration::from_secs;
+
+        assert!(st.needs_attention(), "not checked yet");
+        st.apply_result(0, 0, make_res(true));
+        st.apply_result(0, 1, make_res(false));
+        assert!(!st.needs_attention(), "an optional host is not an alarm");
+        assert!(st.awake_for(t0, false).is_zero());
+
+        st.apply_result(0, 0, make_res(false));
+        assert_eq!(st.awake_for(t0, false), FADE_HOLD_ALARM);
+
+        st.apply_result(0, 0, make_res(true));
+        assert_eq!(st.awake_for(t0 + sec(10), false), FADE_HOLD_ALARM - sec(10));
+        assert!(st.awake_for(t0 + sec(31), false).is_zero());
+        assert_eq!(st.awake_for(t0 + sec(40), true), FADE_HOLD_POINTER);
     }
 
     #[test]

@@ -574,6 +574,42 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
     let theme = state.config.theme.resolve();
     let pal = &theme.widget;
 
+    // Fade the whole widget while there is nothing to report and the pointer is elsewhere.
+    let faded = state.config.fade_when_ok && {
+        let pointer_busy = ctx.input(|i| i.pointer.hover_pos().is_some())
+            || state.active_resize.is_some()
+            || state.is_user_dragging_window
+            || state.drag_state.is_some();
+        let left = state.awake_for(now, pointer_busy);
+        if !left.is_zero() {
+            ctx.request_repaint_after(left);
+        }
+        left.is_zero()
+    };
+    let (target, seconds) = if faded {
+        (state.config.faded_opacity.clamp(0.05, 0.6), 1.0)
+    } else {
+        (1.0, 0.15)
+    };
+    ui.multiply_opacity(ctx.animate_value_with_time(
+        egui::Id::unique("widget_fade"),
+        target,
+        seconds,
+    ));
+    state.backdrop = ctx.animate_value_with_time(
+        egui::Id::unique("widget_backdrop"),
+        if faded { 0.0 } else { 1.0 },
+        seconds,
+    );
+    if faded != state.frame_hidden {
+        // The first frame is painted before the window is shown: retry until it exists.
+        if crate::platform::set_window_frame_visible(!faded) {
+            state.frame_hidden = faded;
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
     // Прозрачность фона
     let opacity = state.opacity.clamp(0.2, 1.0);
     let bg_alpha = (255.0 * opacity) as u8;

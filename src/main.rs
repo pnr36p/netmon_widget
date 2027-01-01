@@ -32,9 +32,17 @@ struct NetmonApp {
     last_hide_taskbar: bool,
     initial_phys_pos: Option<[i32; 2]>,
     restarting_for_update: bool,
+    backdrop: f32,
 }
 
 impl eframe::App for NetmonApp {
+    /// eframe's default backs the window with 70% black, which keeps a faded widget dark.
+    fn clear_color(&self, _visuals: &eframe::egui::Visuals) -> [f32; 4] {
+        eframe::egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180)
+            .to_normalized_gamma_f32()
+            .map(|c| c * self.backdrop)
+    }
+
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         platform::ensure_window_hook();
         if let Some([px, py]) = self.initial_phys_pos {
@@ -97,6 +105,11 @@ impl eframe::App for NetmonApp {
         }
         if !st.minimized_to_tray {
             ui::widget::draw(ui, &mut st);
+            // The clear color is read before this method runs, so it lags by one frame.
+            if self.backdrop != st.backdrop {
+                self.backdrop = st.backdrop;
+                ui.ctx().request_repaint();
+            }
         } else {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(1000));
@@ -415,6 +428,7 @@ fn main() -> eframe::Result<()> {
                 last_hide_taskbar: initial_hide_taskbar,
                 initial_phys_pos,
                 restarting_for_update: false,
+                backdrop: 1.0,
             }))
         }),
     );

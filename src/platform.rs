@@ -270,11 +270,22 @@ mod win {
         ) -> isize;
     }
 
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            attribute: u32,
+            value: *const std::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+
     use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 
     static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
     static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static EDGE_SNAPPING_ENABLED: AtomicBool = AtomicBool::new(true);
+    static FRAME_HIDDEN: AtomicBool = AtomicBool::new(false);
     static SIZEMOVE_FINISHED: AtomicBool = AtomicBool::new(false);
     static DRAG_ANCHOR_VALID: AtomicBool = AtomicBool::new(false);
     static DRAG_CURSOR_X: AtomicI32 = AtomicI32::new(0);
@@ -284,6 +295,7 @@ mod win {
     static DRAG_RECT_W: AtomicI32 = AtomicI32::new(1);
     static DRAG_RECT_H: AtomicI32 = AtomicI32::new(1);
 
+    const WM_NCCALCSIZE: u32 = 0x0083;
     const WM_MOVING: u32 = 0x0216;
     const WM_ENTERSIZEMOVE: u32 = 0x0231;
     const WM_EXITSIZEMOVE: u32 = 0x0232;
@@ -312,6 +324,45 @@ mod win {
             }
             1
         }
+    }
+
+    /// The border and drop shadow around the window, which stay visible however transparent
+    /// the contents are. False while there is no visible window yet to apply this to.
+    pub fn set_window_frame_visible(visible: bool) -> bool {
+        const DWMWA_BORDER_COLOR: u32 = 34;
+        const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+        const DWMWA_COLOR_DEFAULT: u32 = 0xFFFF_FFFF;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_FRAMECHANGED: u32 = 0x0020;
+        let hwnd = find_main_hwnd();
+        if hwnd == 0 {
+            return false;
+        }
+        FRAME_HIDDEN.store(!visible, Ordering::Relaxed);
+        let color = if visible {
+            DWMWA_COLOR_DEFAULT
+        } else {
+            DWMWA_COLOR_NONE
+        };
+        unsafe {
+            // Windows 10 has no border color and rejects the call.
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                (&raw const color).cast(),
+                std::mem::size_of::<u32>() as u32,
+            );
+            SetWindowPos(
+                hwnd as *mut std::ffi::c_void,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+        true
     }
 
     pub fn set_skip_taskbar(skip: bool) {
@@ -441,6 +492,11 @@ mod win {
         w_param: usize,
         l_param: isize,
     ) -> isize {
+        // For its drop shadow winit shifts the client area down by 1px, which leaves a dark
+        // line along the top. Without the frame the client area is the whole window.
+        if msg == WM_NCCALCSIZE && w_param != 0 && FRAME_HIDDEN.load(Ordering::Relaxed) {
+            return 0;
+        }
         if msg == WM_ENTERSIZEMOVE {
             unsafe {
                 let mut pt: POINT = std::mem::zeroed();
@@ -863,6 +919,18 @@ pub fn set_skip_taskbar(skip: bool) {
 pub fn ensure_window_hook() {
     #[cfg(target_os = "windows")]
     win::ensure_window_hook();
+}
+
+pub fn set_window_frame_visible(visible: bool) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        win::set_window_frame_visible(visible)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = visible;
+        true
+    }
 }
 
 pub fn set_edge_snapping(enabled: bool) {

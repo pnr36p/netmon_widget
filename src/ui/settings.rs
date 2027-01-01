@@ -327,6 +327,27 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                             state.config.opacity = state.opacity;
                                         }
                                         ui.end_row();
+
+                                        if ui
+                                            .checkbox(
+                                                &mut state.config.fade_when_ok,
+                                                s.settings_fade_when_ok,
+                                            )
+                                            .changed()
+                                        {
+                                            state.save_settings_to_disk();
+                                        }
+                                        ui.add_enabled_ui(state.config.fade_when_ok, |ui| {
+                                            ui.add(accent_slider(
+                                                slider_fill,
+                                                egui::Slider::new(
+                                                    &mut state.config.faded_opacity,
+                                                    0.05..=0.6,
+                                                )
+                                                .fixed_decimals(2),
+                                            ));
+                                        });
+                                        ui.end_row();
                                     });
                                 let theme_errors = crate::theme::custom::errors();
                                 if !theme_errors.is_empty() {

@@ -443,6 +443,14 @@ pub struct AppConfig {
     pub interval_sec: u64,
     #[serde(default = "default_opacity")]
     pub opacity: f32,
+    /// Fade the whole widget to `faded_opacity` while there is nothing to report.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fade_when_ok: bool,
+    #[serde(
+        default = "default_faded_opacity",
+        skip_serializing_if = "is_default_faded_opacity"
+    )]
+    pub faded_opacity: f32,
     #[serde(default = "default_true")]
     pub always_on_top: bool,
     #[serde(default = "default_true")]
@@ -494,6 +502,12 @@ fn default_interval() -> u64 {
 fn default_opacity() -> f32 {
     0.85
 }
+fn default_faded_opacity() -> f32 {
+    0.12
+}
+fn is_default_faded_opacity(v: &f32) -> bool {
+    *v == default_faded_opacity()
+}
 fn default_true() -> bool {
     true
 }
@@ -503,6 +517,8 @@ impl Default for AppConfig {
         Self {
             interval_sec: 5,
             opacity: 0.85,
+            fade_when_ok: false,
+            faded_opacity: default_faded_opacity(),
             always_on_top: true,
             edge_snapping: true,
             auto_update: true,
@@ -820,6 +836,8 @@ pub fn save_config(cfg: &AppConfig) {
             Ok(mut disk_cfg) => {
                 disk_cfg.interval_sec = cfg.interval_sec;
                 disk_cfg.opacity = cfg.opacity;
+                disk_cfg.fade_when_ok = cfg.fade_when_ok;
+                disk_cfg.faded_opacity = cfg.faded_opacity;
                 disk_cfg.always_on_top = cfg.always_on_top;
                 disk_cfg.edge_snapping = cfg.edge_snapping;
                 disk_cfg.auto_update = cfg.auto_update;
