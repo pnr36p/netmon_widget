@@ -360,8 +360,6 @@ pub struct AppState {
     pub event_log: Option<std::path::PathBuf>,
     /// `fade_when_ok` may not fade the widget before this moment.
     pub awake_until: std::time::Instant,
-    /// Share of the dark window backing to keep: 1 normally, 0 when fully faded.
-    pub backdrop: f32,
     /// The system window border is currently switched off.
     pub frame_hidden: bool,
 }
@@ -451,7 +449,6 @@ impl AppState {
             local_net_seen_up: false,
             event_log: (!cfg!(test)).then(crate::eventlog::log_path),
             awake_until: std::time::Instant::now(),
-            backdrop: 1.0,
             frame_hidden: false,
         }
         .with_dependencies()

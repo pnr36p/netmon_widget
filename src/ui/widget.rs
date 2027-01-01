@@ -596,11 +596,6 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState) {
         target,
         seconds,
     ));
-    state.backdrop = ctx.animate_value_with_time(
-        egui::Id::unique("widget_backdrop"),
-        if faded { 0.0 } else { 1.0 },
-        seconds,
-    );
     if faded != state.frame_hidden {
         // The first frame is painted before the window is shown: retry until it exists.
         if crate::platform::set_window_frame_visible(!faded) {
