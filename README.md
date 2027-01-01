@@ -49,6 +49,7 @@ A lightweight desktop network monitoring widget for Windows inspired by the clas
 - **Per-host polling intervals & portable multi-instance support:**
   - Optional per-host `interval_sec` overriding the global polling interval.
   - Size presets (`XS`/`S`/`M`/`L`/`XL`), free mouse resizing from any border or corner, and background opacity slider.
+  - **Fade when all is OK** (`fade_when_ok`, off by default): the whole widget, with its window border and shadow, becomes nearly invisible (`faded_opacity`, 0.05–0.6), e.g. not to get in the way of a movie. It returns when a critical host is down, the network is lost, polling is paused or the pointer is over it.
   - Per-monitor position tracking with live magnetic edge snapping (can be disabled in Settings) and automatic restoration when a disconnected display returns. The position is kept relative to its monitor, so it survives a changed display layout (e.g. the primary display off at boot).
   - **Weekly background auto-updates (Firefox-style):** Enabled by default (`auto_update = true`), checks GitHub Releases once a week, stages `netmon_widget.exe` in the background, and applies it on restart.
   - **Multilingual UI:** English, Russian (`Русский`), and Croatian (`Hrvatski`).
@@ -92,6 +93,7 @@ Configuration is stored **alongside the `.exe`** and automatically hot-reloaded 
 ```toml
 interval_sec = 5
 opacity = 0.88
+fade_when_ok = true  # optional: fade the whole widget while there are no errors (faded_opacity = 0.12)
 always_on_top = true
 auto_warn = true     # optional: hosts without warn_ms warn at 3× their median latency (at least +20 ms)
 language = "en"      # "ru" | "en" | "hr"

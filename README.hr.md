@@ -56,6 +56,7 @@ Lagan desktop widget za nadzor mreže na sustavu Windows, nadahnut klasičnim **
 - **Prilagodljivi intervali i prijenosnost:**
   - Vlastiti `interval_sec` po čvoru.
   - Unaprijed definirane veličine (`XS`/`S`/`M`/`L`/`XL`), slobodna promjena veličine mišem s bilo kojeg ruba ili kuta i klizač prozirnosti pozadine.
+  - **Izblijedi kad je sve OK** (`fade_when_ok`, zadano isključeno): cijeli widget, zajedno s rubom i sjenom prozora, postaje gotovo nevidljiv (`faded_opacity`, 0.05–0.6), npr. da ne smeta pri gledanju filma. Vraća se kad je kritični čvor nedostupan, nema mreže, provjere su pauzirane ili je pokazivač iznad njega.
   - Praćenje položaja po monitoru s magnetskim lijepljenjem uz rubove zaslona i automatskim vraćanjem nakon ponovnog spajanja monitora. Položaj se pamti relativno prema svom monitoru pa preživljava promjenu rasporeda zaslona (npr. glavni monitor ugašen pri pokretanju).
   - **Pozadinsko automatsko ažuriranje (tjedno):** provjerava GitHub Releases, preuzima `netmon_widget.exe` u pozadini i primjenjuje ga pri ponovnom pokretanju.
   - **Višejezično sučelje:** hrvatski (`Hrvatski`), engleski (`English`) i ruski (`Русский`).
@@ -98,6 +99,7 @@ Konfiguracija se pohranjuje **uz `.exe`** i automatski se ponovno učitava pri p
 ```toml
 interval_sec = 5
 opacity = 0.88
+fade_when_ok = true  # neobvezno: izblijedi dok nema grešaka (faded_opacity = 0.12)
 always_on_top = true
 auto_warn = true     # neobvezno: čvorovi bez warn_ms upozoravaju na 3× svog medijana (barem +20 ms)
 language = "hr"      # "ru" | "en" | "hr"
